@@ -136,7 +136,7 @@ Script : `tools/solver/analyzeSinkPoints.js` — LP solver (HiGHS) pour maximise
 
 ## Save Editing
 
-Les scripts manipulent les sauvegardes Satisfactory via `@etothepii/satisfactory-file-parser`. La lib partagée est `satisfactoryLib.js`.
+Les scripts manipulent les sauvegardes Satisfactory via `@etothepii/satisfactory-file-parser` (4.x), **toujours chargé par `lib/shared/parser.js`** (accroches et conversion au format 4.x, voir `satisfactory-lib.md`). La lib partagée est `satisfactoryLib.js`.
 
 ### Clearance Data (bounding boxes)
 

@@ -1,4 +1,4 @@
-const { Parser } = require('@etothepii/satisfactory-file-parser');
+const { Parser } = require('../../lib/shared/parser');
 const { initSession } = require('../../satisfactoryLib');
 const { getSaveState, getCbpState } = require('./saveManager');
 

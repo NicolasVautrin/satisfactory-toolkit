@@ -1,0 +1,4521 @@
+{
+ "source": "autosave-1200.sav",
+ "date": "2026-11-11",
+ "objects": 278270,
+ "conflicts": [
+  "InventoryStack.Item",
+  "mDestructibleActorState",
+  "mPickupItems",
+  "mSpawnData"
+ ],
+ "packages": {
+  "SpawnData": "/Script/FactoryGame",
+  "InventoryStack": "/Script/FactoryGame",
+  "InventoryItem": "/Script/FactoryGame",
+  "IntVector": "/Script/CoreUObject",
+  "FoliageRemovalSaveDataPerCell": "/Script/FactoryGame",
+  "FGCachedConnectedWire": "/Script/FactoryGame",
+  "LinearColor": "/Script/CoreUObject",
+  "PlayerInfoHandle": "/Script/FactoryGame",
+  "CachedPlayerInfo": "/Script/FactoryGame",
+  "CachedPlayerPlatformInfo": "/Script/FactoryGame",
+  "UniqueNetIdRepl": "/Script/Engine",
+  "TrackGraph": "/Script/FactoryGame",
+  "PhaseCost": "/Script/FactoryGame",
+  "ItemAmount": "/Script/FactoryGame",
+  "ProjectAssemblyLaunchSequenceValue": "/Script/FactoryGame",
+  "MapMarker": "/Script/FactoryGame",
+  "Guid": "/Script/CoreUObject",
+  "Vector_NetQuantize": "/Script/Engine",
+  "ScannableResourcePair": "/Script/FactoryGame",
+  "ScannableObjectData": "/Script/FactoryGame",
+  "ResourceSinkHistory": "/Script/FactoryGame",
+  "MappedItemAmount": "/Script/FactoryGame",
+  "ActorBuiltData": "/Script/FactoryGame",
+  "BlueprintCategoryRecord": "/Script/FactoryGame",
+  "BlueprintSubCategoryRecord": "/Script/FactoryGame",
+  "SubCategoryMaterialDefault": "/Script/FactoryGame",
+  "PlayerRules": "/Script/FactoryGame",
+  "ShoppingListSettings": "/Script/FactoryGame",
+  "ClientIdentityInfo": "/Script/FactoryGame",
+  "Vector": "/Script/CoreUObject",
+  "WireInstance": "/Script/FactoryGame",
+  "FactoryCustomizationData": "/Script/FactoryGame",
+  "Transform": "/Script/CoreUObject",
+  "SplinePointData": "/Script/Engine",
+  "FluidBox": "/Script/FactoryGame",
+  "Quat": "/Script/CoreUObject",
+  "Box": "/Script/CoreUObject",
+  "TrainSimulationData": "/Script/FactoryGame",
+  "TimeTableStop": "/Script/FactoryGame",
+  "TrainDockingRuleSet": "/Script/FactoryGame",
+  "RailroadTrackPosition": "/Script/FactoryGame",
+  "SplitterSortRule": "/Script/FactoryGame",
+  "SwitchData": "/Script/FactoryGame",
+  "DroneTripInformation": "/Script/FactoryGame",
+  "FGDroneFuelRuntimeData": "/Script/FactoryGame",
+  "DroneDockingStateInfo": "/Script/FactoryGame",
+  "PrefabTextElementSaveData": "/Script/FactoryGame",
+  "PrefabIconElementSaveData": "/Script/FactoryGame",
+  "PlayerCustomizationData": "/Script/FactoryGame",
+  "FeetOffset": "/Script/FactoryGame"
+ },
+ "nativeStructs": [
+  "Box",
+  "ClientIdentityInfo",
+  "FluidBox",
+  "Guid",
+  "InventoryItem",
+  "LinearColor",
+  "PlayerInfoHandle",
+  "Quat",
+  "RailroadTrackPosition",
+  "UniqueNetIdRepl",
+  "Vector"
+ ],
+ "properties": {
+  "mSpawnData": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "SpawnData",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mDayOfDeath": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mCurrentHealth": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mBerryIndex": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mPickupItems": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "InventoryStack",
+      "children": [
+       {
+        "name": "/Script/FactoryGame",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mSavedNumItems": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mCachedIsNearBase": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mTriggered": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mDestructibleActorState": {
+   "tag": {
+    "name": "EnumProperty",
+    "children": [
+     {
+      "name": "EDestructibleActorState",
+      "children": [
+       {
+        "name": "/Script/FactoryGame",
+        "children": []
+       }
+      ]
+     },
+     {
+      "name": "ByteProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mNumRespawns": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mUpdatedOnDayNr": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mResourceDepositTableIndex": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mMineAmount": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mResourcesLeft": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mDismantleRefundsIndex": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "Tags": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "NameProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mSpawnedDebris": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mHasBeenOpened": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mHasBeenLooted": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mIsEmptied": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mBuildableSubsystem": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mLightweightBuildableSubsystem": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mSavedFoliageGridSize": {
+   "tag": {
+    "name": "UInt32Property",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mSaveData": {
+   "tag": {
+    "name": "MapProperty",
+    "children": [
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "IntVector",
+        "children": [
+         {
+          "name": "/Script/CoreUObject",
+          "children": []
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "FoliageRemovalSaveDataPerCell",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "mSaveSessionName": {
+   "tag": {
+    "name": "StrProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mLastAutoSaveId": {
+   "tag": {
+    "name": "ByteProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mStartingPointTagName": {
+   "tag": {
+    "name": "NameProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mPipeNetworkID": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mFluidDescriptor": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mFluidIntegrantScriptInterfaces": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "InterfaceProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mDoSpawnParticle": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mState": {
+   "tag": {
+    "name": "EnumProperty",
+    "children": [
+     {
+      "name": "EFrackingSatelliteState",
+      "children": [
+       {
+        "name": "/Script/FactoryGame",
+        "children": []
+       }
+      ]
+     },
+     {
+      "name": "ByteProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mCurrentWeatherPreset": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "CurrentWeatherReactionClass": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mCurrentWeatherState": {
+   "tag": {
+    "name": "EnumProperty",
+    "children": [
+     {
+      "name": "EWeatherInterpState",
+      "children": [
+       {
+        "name": "/Script/FactoryGame",
+        "children": []
+       }
+      ]
+     },
+     {
+      "name": "ByteProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mTimeUntilNextWeatherState": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mCachedConnectedWires": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "FGCachedConnectedWire",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mPickupState": {
+   "tag": {
+    "name": "EnumProperty",
+    "children": [
+     {
+      "name": "ESchematicPickupState",
+      "children": [
+       {
+        "name": "/Script/FactoryGame",
+        "children": []
+       }
+      ]
+     },
+     {
+      "name": "ByteProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mDaySeconds": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mNumberOfPassedDays": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mNumberOfDaysSinceLastDeath": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mStorySubsystem": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mRailroadSubsystem": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mCircuitSubsystem": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mRecipeManager": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mSchematicManager": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mGamePhaseManager": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mResearchManager": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mTutorialIntroManager": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mActorRepresentationManager": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mMapManager": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mCentralStorageSubsystem": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mPipeSubsystem": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mUnlockSubsystem": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mResourceSinkSubsystem": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mVehicleSubsystem": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mStatisticsSubsystem": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mBlueprintSubsystem": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mGameRulesSubsystem": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mIconDatabaseSubsystem": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mWorldEventSubsystem": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mProjectAssembly": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mVisitedMapAreas": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mPickedUpItems": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mPlayDurationWhenLoaded": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mReplicatedSessionName": {
+   "tag": {
+    "name": "StrProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mBuildableLightColorSlots": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "LinearColor",
+        "children": [
+         {
+          "name": "/Script/CoreUObject",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "mIsTradingPostBuilt": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mHasInitalTradingPostLandAnimPlayed": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mIsSpaceElevatorBuilt": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mPublicTodoList": {
+   "tag": {
+    "name": "StrProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mPublicTodoListLastEditedBy": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "PlayerInfoHandle",
+      "children": [
+       {
+        "name": "/Script/FactoryGame",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "mPlayerInfoCache": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "CachedPlayerInfo",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mHasGivenStartingRecipes": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mTrackGraphs": {
+   "tag": {
+    "name": "MapProperty",
+    "children": [
+     {
+      "name": "IntProperty",
+      "children": []
+     },
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "TrackGraph",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mTrainStationIdentifiers": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mTrains": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mAvailableRecipes": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mAvailableItemDescriptors": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mPurchasedSchematics": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mLastActiveSchematic": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mShipLandTimeStampSave": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mGamePhaseCosts": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "PhaseCost",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mCurrentGamePhase": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mTargetGamePhase": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mPALaunchSequenceValues": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "ProjectAssemblyLaunchSequenceValue",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mIsGameCompleted": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mUnlockedResearchTrees": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mIsActivated": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mLastUsedHardDriveID": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mAllPlayedMessages": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mTradingPostBuilt": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mCurrentOnboardingStep": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mHasCompletedIntroTutorial": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mHasCompletedIntroSequence": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mTradingPostLevel": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mDidOpenCodex": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mHasStartedProgression01Activity": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mStoredItems": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "ItemAmount",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mFogOfWarRawData": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ByteProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mMapMarkers": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "MapMarker",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mScannableResourcesPairs": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "ScannableResourcePair",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mScannableObjectData": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "ScannableObjectData",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mIsMapUnlocked": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mIsBuildingEfficiencyUnlocked": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mIsBuildingOverclockUnlocked": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mIsBlueprintsUnlocked": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mIsCustomizerUnlocked": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mIsBuildingProductionBoostUnlocked": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mNumTotalInventorySlots": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mNumTotalArmEquipmentSlots": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mUnlockedEmotes": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mUnlockedTapes": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mSAMIntensity": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mTotalPoints": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "Int64Property",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mCurrentPointLevels": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "IntProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mNumResourceSinkCoupons": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mGlobalPointHistoryValues": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "ResourceSinkHistory",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mConvertedLegacyPaths": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mConsumablesConsumedCount": {
+   "tag": {
+    "name": "MapProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     },
+     {
+      "name": "IntProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mCreaturesKilledCount": {
+   "tag": {
+    "name": "MapProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     },
+     {
+      "name": "IntProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mItemsManuallyCraftedCount": {
+   "tag": {
+    "name": "MapProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     },
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "MappedItemAmount",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mActorsBuiltCount": {
+   "tag": {
+    "name": "MapProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     },
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "ActorBuiltData",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mItemsPickedUp": {
+   "tag": {
+    "name": "MapProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     },
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "MappedItemAmount",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mDestroyedPickups": {
+   "tag": {
+    "name": "SetProperty",
+    "children": [
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "Guid",
+        "children": [
+         {
+          "name": "/Script/CoreUObject",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "mLootedDropPods": {
+   "tag": {
+    "name": "SetProperty",
+    "children": [
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "Guid",
+        "children": [
+         {
+          "name": "/Script/CoreUObject",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "mBlueprintCategoryRecords": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "BlueprintCategoryRecord",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mHasInitialized": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mGlobalIconLibraries": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "SoftObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mLastSchematicTierInUI": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mPlayerHotbars": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mBuildableSubCategoryDefaultMatDesc": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "SubCategoryMaterialDefault",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mMaterialSubCategoryDefaultMatDesc": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "SubCategoryMaterialDefault",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mPlayerRules": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "PlayerRules",
+      "children": [
+       {
+        "name": "/Script/FactoryGame",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mOwnedPawn": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mHasReceivedInitialItems": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mVisitedAreas": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mShoppingListSettings": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "ShoppingListSettings",
+      "children": [
+       {
+        "name": "/Script/FactoryGame",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mClientIdentityInfo": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "ClientIdentityInfo",
+      "children": [
+       {
+        "name": "/Script/FactoryGame",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "mPlatformPlayerInfoHandle": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "PlayerInfoHandle",
+      "children": [
+       {
+        "name": "/Script/FactoryGame",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "mPlayedMessages": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mRememberedFirstTimeEquipmentClasses": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mTakeFromInventoryBeforeCentralStorage": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mFilteredOutMapTypes": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "EnumProperty",
+      "children": [
+       {
+        "name": "ERepresentationType",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       },
+       {
+        "name": "ByteProperty",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mFilteredOutCompassTypes": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "EnumProperty",
+      "children": [
+       {
+        "name": "ERepresentationType",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       },
+       {
+        "name": "ByteProperty",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mCollapsedMapCategories": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "EnumProperty",
+      "children": [
+       {
+        "name": "ERepresentationType",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       },
+       {
+        "name": "ByteProperty",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mNumObservedInventorySlots": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mShoppingListComponent": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mOpenedWidgetsPersistent": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mLastSafeCharacterLocation": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "Vector",
+      "children": [
+       {
+        "name": "/Script/CoreUObject",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "mWireInstances": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "WireInstance",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mCachedLength": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mCustomizationData": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "FactoryCustomizationData",
+      "children": [
+       {
+        "name": "/Script/FactoryGame",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mBuiltWithRecipe": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mTopTransform": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "Transform",
+      "children": [
+       {
+        "name": "/Script/CoreUObject",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mSnappedPassthroughs": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mConveyorChainActor": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mExtractStartupTimer": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mCurrentExtractProgress": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mExtractableResource": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mPowerInfo": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mTimeSinceStartStopProducing": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mIsProductionPaused": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mInventoryPotential": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mSplineData": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "SplinePointData",
+        "children": [
+         {
+          "name": "/Script/Engine",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mNumSegments": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mIsBeltUsingInputRotation": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mCurrentManufacturingProgress": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mInputInventory": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mOutputInventory": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mCurrentRecipe": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mLastProductivityMeasurementProduceDuration": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mLastProductivityMeasurementDuration": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mCurrentProductivityMeasurementDuration": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mProductivityMonitorEnabled": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mStorageInventory": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mIsProducing": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mFlowIndicator": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mFluidBox": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "FluidBox",
+      "children": [
+       {
+        "name": "/Script/FactoryGame",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "mCurrentOutputIndex": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mBufferInventory": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mCurrentInputIndex": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mColorSlot": {
+   "tag": {
+    "name": "ByteProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mBlueprintProxy": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mPendingPotential": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mCurrentPotential": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mFuelInventory": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mCurrentSupplementalAmount": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mHasSupplementalCached": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mCurrentFuelClass": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mCurrentFuelAmount": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mHasFuelCached": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mGenerators": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mStorage": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mHubTerminal": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mWorkBench": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mLocker": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mPioneerPotty": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mHighlightEffectState": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mBlueprintName": {
+   "tag": {
+    "name": "TextProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mLocalBounds": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "Box",
+      "children": [
+       {
+        "name": "/Script/CoreUObject",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "mSpaceElevator": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mCrateType": {
+   "tag": {
+    "name": "EnumProperty",
+    "children": [
+     {
+      "name": "EFGCrateType",
+      "children": [
+       {
+        "name": "/Script/FactoryGame",
+        "children": []
+       }
+      ]
+     },
+     {
+      "name": "ByteProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mHeight": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mSatelliteActivationComplete": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mDefaultFlowLimit": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mUploadTimer": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mTrackGraphID": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mCurrentDockForDuration": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mRailroadTrack": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mStation": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mStationName": {
+   "tag": {
+    "name": "TextProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mSimulationData": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "TrainSimulationData",
+      "children": [
+       {
+        "name": "/Script/FactoryGame",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "FirstVehicle": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "LastVehicle": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "TimeTable": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mStops": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "TimeTableStop",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mCurrentStop": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mCargoMeshComponentDerailedTransform": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "Transform",
+      "children": [
+       {
+        "name": "/Script/CoreUObject",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mTrackPosition": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "RailroadTrackPosition",
+      "children": [
+       {
+        "name": "/Script/FactoryGame",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "mOwningPlayerState": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mIsSimulated": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mLastSafeLocation": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "Vector",
+      "children": [
+       {
+        "name": "/Script/CoreUObject",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "mInventory": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mIsInLoadMode": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mTimeSinceLastLoadTransferUpdate": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mTimeSinceLastUnloadTransferUpdate": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mSmoothedUnloadRate": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mIsOrientationReversed": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mCurrentProductivityMeasurementProduceDuration": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mCouponInventory": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mSortRules": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "SplitterSortRule",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mItemToLastOutputMap": {
+   "tag": {
+    "name": "MapProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     },
+     {
+      "name": "ByteProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mLastOutputIndex": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mLastPlayerToHoldThisItem": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mControlledConnections": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mSwitchData": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "SwitchData",
+      "children": [
+       {
+        "name": "/Script/FactoryGame",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mSmoothedLoadRate": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mStationDrone": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mDockedDrone": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mInfo": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mBuildingTag": {
+   "tag": {
+    "name": "StrProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mLastInsertedFuelType": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mLatestDroneTrips": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "DroneTripInformation",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mActiveFuelName": {
+   "tag": {
+    "name": "NameProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mFuelData": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "FGDroneFuelRuntimeData",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mCurrentDockingState": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "DroneDockingStateInfo",
+      "children": [
+       {
+        "name": "/Script/FactoryGame",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mDockedStation": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mHomeStation": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mSoftActivePrefabLayout": {
+   "tag": {
+    "name": "SoftObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mPrefabTextElementSaveData": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "PrefabTextElementSaveData",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mPrefabIconElementSaveData": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "PrefabIconElementSaveData",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mForegroundColor": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "LinearColor",
+      "children": [
+       {
+        "name": "/Script/CoreUObject",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "mBackgroundColor": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "LinearColor",
+      "children": [
+       {
+        "name": "/Script/CoreUObject",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "mEmissive": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mSelectedPoleVersion": {
+   "tag": {
+    "name": "Int8Property",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mSavedDirections": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "EnumProperty",
+      "children": [
+       {
+        "name": "EFactoryConnectionDirection",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       },
+       {
+        "name": "ByteProperty",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mBottomSnappedConnection": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mTopSnappedConnection": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mSnappedBuildingThickness": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mBuildables": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mLength": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mBlueprintDesigner": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mGuardedConnections": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mObservedConnections": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "BuiltBy": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "PlayerInfoHandle",
+      "children": [
+       {
+        "name": "/Script/FactoryGame",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "mCurrentDockedWithRuleSet": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "TrainDockingRuleSet",
+      "children": [
+       {
+        "name": "/Script/FactoryGame",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mDockedPlatformList": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mDockingLocomotive": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mHasDockedActor": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mIsLoadUnloading": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mDockedRailroadVehicle": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mStationDockingMaster": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mSavedDockingStatus": {
+   "tag": {
+    "name": "EnumProperty",
+    "children": [
+     {
+      "name": "ETrainPlatformDockingStatus",
+      "children": [
+       {
+        "name": "/Script/FactoryGame",
+        "children": []
+       }
+      ]
+     },
+     {
+      "name": "ByteProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mIsLeftHanded": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mProducingTimer": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mIsFlashlightOn": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mBuildGun": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mResourceScanner": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mResourceMiner": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mLastSafeGroundPositions": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "Vector",
+      "children": [
+       {
+        "name": "/Script/CoreUObject",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "mUploadInventory": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mArmsEquipmentSlot": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mBackEquipmentSlot": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mLegsEquipmentSlot": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mHeadEquipmentSlot": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mBodyEquipmentSlot": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mCachedPlayerName": {
+   "tag": {
+    "name": "StrProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mCachedPlayerCustomizationData": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "PlayerCustomizationData",
+      "children": [
+       {
+        "name": "/Script/FactoryGame",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mPlayerInfoHandle": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "PlayerInfoHandle",
+      "children": [
+       {
+        "name": "/Script/FactoryGame",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "mHealthComponent": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mLastSafeLoadLocation": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "Vector",
+      "children": [
+       {
+        "name": "/Script/CoreUObject",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "mHasReloadedOnce": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mDesiredAmmoClass": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mCurrentScannableDescriptor": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mIsAOEOn": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mEnergyStored": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mCurrentAmmoCount": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mCurrentAmmunitionClass": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mCanSlowFall": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mShouldAutomaticallyHoverWhenConnected": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mFilterCountdown": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mTrainName": {
+   "tag": {
+    "name": "TextProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mIsSelfDrivingEnabled": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mWasteLeftFromCurrentFuel": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mOffsetAlongConveyor": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mSnappedSplineBuildable": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mInputPriorities": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "IntProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mCurrentInputIndices": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "IntProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mTargetConsumption": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mInventoryStacks": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "InventoryStack",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mArbitrarySlotSizes": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "IntProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mAllowedItemDescriptors": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mWires": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mCircuitID": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mComponents": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mHiddenConnections": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mShortcuts": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mConnectedComponent": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mConnectionInventory": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mCachedFeetOffset": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "FeetOffset",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mAdjustedSizeDiff": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mIsFullBlast": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mConnectedComponents": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mRailroadTrackConnection": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mConnectedTo": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mDesiredFacingDirection": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "Vector",
+      "children": [
+       {
+        "name": "/Script/CoreUObject",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "mSlottedInEquipments": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "mEquipmentInSlot": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mActiveEquipmentIndex": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mDynamicProductionCapacity": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mBaseProduction": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mRecipeToActivate": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "mShortcutIndex": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  }
+ },
+ "members": {
+  "SpawnData.creature": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "SpawnData.WasKilled": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "SpawnData.NumTimesKilled": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "SpawnData.KilledOnDayNr": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "InventoryStack.NumItems": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "InventoryStack.Item": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "InventoryItem",
+      "children": [
+       {
+        "name": "/Script/FactoryGame",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "FGCachedConnectedWire.mConnectedWire": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "FGCachedConnectedWire.mOtherConnection": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "CachedPlayerInfo.PerPlatformInfo": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "CachedPlayerPlatformInfo",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "CachedPlayerPlatformInfo.UniqueNetId": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "UniqueNetIdRepl",
+      "children": [
+       {
+        "name": "/Script/Engine",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "CachedPlayerPlatformInfo.PlayerName": {
+   "tag": {
+    "name": "StrProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "CachedPlayerPlatformInfo.DisplayPictureURL": {
+   "tag": {
+    "name": "StrProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "CachedPlayerInfo.LastSeenPlatformName": {
+   "tag": {
+    "name": "NameProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "PhaseCost.gamePhase": {
+   "tag": {
+    "name": "ByteProperty",
+    "children": [
+     {
+      "name": "EGamePhase",
+      "children": [
+       {
+        "name": "/Script/FactoryGame",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "PhaseCost.cost": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "ItemAmount",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "ItemAmount.ItemClass": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "ItemAmount.Amount": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "ProjectAssemblyLaunchSequenceValue.Key": {
+   "tag": {
+    "name": "ByteProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "ProjectAssemblyLaunchSequenceValue.Value": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "ProjectAssemblyLaunchSequenceValue.IsCompleted": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "MapMarker.markerGuid": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "Guid",
+      "children": [
+       {
+        "name": "/Script/CoreUObject",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "MapMarker.Location": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "Vector_NetQuantize",
+      "children": [
+       {
+        "name": "/Script/Engine",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "Vector_NetQuantize.X": {
+   "tag": {
+    "name": "DoubleProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "Vector_NetQuantize.Y": {
+   "tag": {
+    "name": "DoubleProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "Vector_NetQuantize.Z": {
+   "tag": {
+    "name": "DoubleProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "MapMarker.Name": {
+   "tag": {
+    "name": "StrProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "MapMarker.CategoryName": {
+   "tag": {
+    "name": "StrProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "MapMarker.MapMarkerType": {
+   "tag": {
+    "name": "EnumProperty",
+    "children": [
+     {
+      "name": "ERepresentationType",
+      "children": [
+       {
+        "name": "/Script/FactoryGame",
+        "children": []
+       }
+      ]
+     },
+     {
+      "name": "ByteProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "MapMarker.IconID": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "MapMarker.Color": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "LinearColor",
+      "children": [
+       {
+        "name": "/Script/CoreUObject",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "MapMarker.Scale": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "MapMarker.CompassViewDistance": {
+   "tag": {
+    "name": "EnumProperty",
+    "children": [
+     {
+      "name": "ECompassViewDistance",
+      "children": [
+       {
+        "name": "/Script/FactoryGame",
+        "children": []
+       }
+      ]
+     },
+     {
+      "name": "ByteProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "MapMarker.lastEditedBy": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "PlayerInfoHandle",
+      "children": [
+       {
+        "name": "/Script/FactoryGame",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "ResourceSinkHistory.Values": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "IntProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "BlueprintCategoryRecord.CategoryName": {
+   "tag": {
+    "name": "StrProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "BlueprintCategoryRecord.IconID": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "BlueprintCategoryRecord.MenuPriority": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "BlueprintCategoryRecord.IsUndefined": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "BlueprintCategoryRecord.SubCategoryRecords": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "StructProperty",
+      "children": [
+       {
+        "name": "BlueprintSubCategoryRecord",
+        "children": [
+         {
+          "name": "/Script/FactoryGame",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "BlueprintSubCategoryRecord.SubCategoryName": {
+   "tag": {
+    "name": "StrProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "BlueprintSubCategoryRecord.MenuPriority": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "BlueprintSubCategoryRecord.IsUndefined": {
+   "tag": {
+    "name": "ByteProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "BlueprintSubCategoryRecord.BlueprintNames": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "StrProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "BlueprintSubCategoryRecord.lastEditedBy": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "PlayerInfoHandle",
+      "children": [
+       {
+        "name": "/Script/FactoryGame",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "BlueprintCategoryRecord.lastEditedBy": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "PlayerInfoHandle",
+      "children": [
+       {
+        "name": "/Script/FactoryGame",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "SubCategoryMaterialDefault.Category": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "SubCategoryMaterialDefault.MaterialDesc": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "PlayerRules.HasInitialized": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "ShoppingListSettings.Size": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "WireInstance.Locations": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "Vector",
+      "children": [
+       {
+        "name": "/Script/CoreUObject",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "WireInstance.CachedRelativeLocations": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "Vector",
+      "children": [
+       {
+        "name": "/Script/CoreUObject",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "FactoryCustomizationData.SwatchDesc": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "Transform.Translation": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "Vector",
+      "children": [
+       {
+        "name": "/Script/CoreUObject",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "SplinePointData.Location": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "Vector",
+      "children": [
+       {
+        "name": "/Script/CoreUObject",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "SplinePointData.ArriveTangent": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "Vector",
+      "children": [
+       {
+        "name": "/Script/CoreUObject",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "SplinePointData.LeaveTangent": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "Vector",
+      "children": [
+       {
+        "name": "/Script/CoreUObject",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "Transform.Rotation": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "Quat",
+      "children": [
+       {
+        "name": "/Script/CoreUObject",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "TimeTableStop.Station": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "TimeTableStop.DockingRuleSet": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "TrainDockingRuleSet",
+      "children": [
+       {
+        "name": "/Script/FactoryGame",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "TrainDockingRuleSet.DockingDefinition": {
+   "tag": {
+    "name": "EnumProperty",
+    "children": [
+     {
+      "name": "ETrainDockingDefinition",
+      "children": [
+       {
+        "name": "/Script/FactoryGame",
+        "children": []
+       }
+      ]
+     },
+     {
+      "name": "ByteProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "TrainDockingRuleSet.DockForDuration": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "TrainDockingRuleSet.IsDurationAndRule": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "TrainDockingRuleSet.IgnoreFullLoadUnloadIfTransferBlockedByFilters": {
+   "tag": {
+    "name": "BoolProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "TrainDockingRuleSet.LoadFilterDescriptors": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "TrainDockingRuleSet.UnloadFilterDescriptors": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "SplitterSortRule.ItemClass": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "SplitterSortRule.OutputIndex": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "SwitchData.position": {
+   "tag": {
+    "name": "ByteProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "DroneTripInformation.TripDuration": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "DroneTripInformation.IncomingItemCount": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "DroneTripInformation.OutgoingItemCount": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "DroneTripInformation.IncomingItemStacks": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "DroneTripInformation.OutgoingItemStacks": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "FGDroneFuelRuntimeData.FuelTypeName": {
+   "tag": {
+    "name": "NameProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "FGDroneFuelRuntimeData.EnergyLevel": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "DroneDockingStateInfo.State": {
+   "tag": {
+    "name": "EnumProperty",
+    "children": [
+     {
+      "name": "EDroneDockingState",
+      "children": [
+       {
+        "name": "/Script/FactoryGame",
+        "children": []
+       }
+      ]
+     },
+     {
+      "name": "ByteProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "PrefabTextElementSaveData.ElementName": {
+   "tag": {
+    "name": "StrProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "PrefabTextElementSaveData.Text": {
+   "tag": {
+    "name": "StrProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "PrefabIconElementSaveData.ElementName": {
+   "tag": {
+    "name": "StrProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "PrefabIconElementSaveData.IconID": {
+   "tag": {
+    "name": "IntProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "PlayerCustomizationData.PrimaryColor": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "LinearColor",
+      "children": [
+       {
+        "name": "/Script/CoreUObject",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "PlayerCustomizationData.SecondaryColor": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "LinearColor",
+      "children": [
+       {
+        "name": "/Script/CoreUObject",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "PlayerCustomizationData.DetailColor": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "LinearColor",
+      "children": [
+       {
+        "name": "/Script/CoreUObject",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "PlayerCustomizationData.HelmetCustomizationDesc": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "PlayerCustomizationData.TrinketCustomizationDesc": {
+   "tag": {
+    "name": "ObjectProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "PlayerCustomizationData.EquipmentCustomizationDesc": {
+   "tag": {
+    "name": "ArrayProperty",
+    "children": [
+     {
+      "name": "ObjectProperty",
+      "children": []
+     }
+    ]
+   },
+   "flags": 0
+  },
+  "TrainSimulationData.Velocity": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "Transform.Scale3D": {
+   "tag": {
+    "name": "StructProperty",
+    "children": [
+     {
+      "name": "Vector",
+      "children": [
+       {
+        "name": "/Script/CoreUObject",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "flags": 8
+  },
+  "FeetOffset.FeetIndex": {
+   "tag": {
+    "name": "ByteProperty",
+    "children": []
+   },
+   "flags": 0
+  },
+  "FeetOffset.OffsetZ": {
+   "tag": {
+    "name": "FloatProperty",
+    "children": []
+   },
+   "flags": 0
+  }
+ }
+}

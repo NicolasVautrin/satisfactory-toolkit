@@ -5,7 +5,7 @@
  */
 const fs = require('fs');
 const crypto = require('crypto');
-const { Parser, SaveEntity, SaveComponent } = require('@etothepii/satisfactory-file-parser');
+const { Parser, SaveEntity, SaveComponent } = require('./lib/shared/parser');
 
 // --- Constants ---
 const BUILDABLE_SUBSYSTEM = 'Persistent_Level:PersistentLevel.BuildableSubsystem';
@@ -246,8 +246,9 @@ function projectOnSpline(splineValues, origin, position, maxDist = 100) {
   let bestDist = Infinity, bestResult = null;
 
   for (let seg = 0; seg < segments; seg++) {
-    const sp0 = splineValues[seg].value.properties;
-    const sp1 = splineValues[seg + 1].value.properties;
+    // point de spline : enveloppe StructProperty (lib, format du parseur 3.x) ou valeur directe (sauvegarde lue en 4.x)
+    const sp0 = (splineValues[seg].value || splineValues[seg]).properties;
+    const sp1 = (splineValues[seg + 1].value || splineValues[seg + 1]).properties;
     const p0 = new Vector3D(origin).add(sp0.Location.value);
     const p1 = new Vector3D(origin).add(sp1.Location.value);
     const t0 = sp0.LeaveTangent.value;

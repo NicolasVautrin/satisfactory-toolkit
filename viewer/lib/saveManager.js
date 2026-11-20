@@ -4,7 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
-const { Parser } = require('@etothepii/satisfactory-file-parser');
+const { Parser } = require('../../lib/shared/parser');
 const { buildViewerEntitiesFromSave, buildViewerEntitiesFromCbp, buildViewerEntityFromEditor } = require('./viewerEntityFactory');
 
 // ── Two independent data slots ─────────────────────────────────────

@@ -4,6 +4,17 @@
 
 La librairie `satisfactoryLib.js` permet de lire, modifier et écrire des sauvegardes Satisfactory via le parser `@etothepii/satisfactory-file-parser`. Elle fournit des classes pour créer tous types de bâtiments et les injecter dans une save.
 
+### Parser 4.x (sauvegardes 1.2, depuis le 11/11/2026)
+
+- **Toujours charger le parser par `lib/shared/parser.js`**, jamais le paquet directement. Le module reprend les exports du paquet et ajoute deux accroches, qui corrigent deux bogues de la 4.1.2 : les booléens d'une sauvegarde 1.2 sont relus faux, et une propriété gardée en octets bruts (`Tags`) est réécrite sans son en-tête. Chaque accroche se retire d'elle-même quand le paquet est corrigé.
+- **Les classes de la lib fabriquent encore leurs propriétés au format 3.x** (`ueType`, `subtype`, `ObjectArrayProperty`, `StructArrayProperty`, `Int32Property`). `Parser.WriteSave` et `Parser.WriteBlueprintFiles` du module les convertissent juste avant l'écriture (`lib/shared/saveFormat.js`). La conversion ajoute à chaque propriété l'arbre de type de la 1.2 (`propertyTagType`) relevé dans une vraie sauvegarde (`data/propertyTagTypes.json`, regénéré par `node tools/genPropertyTagTypes.js <save>`), et donne aux objets créés la version et les octets de fin des objets de leur classe dans la sauvegarde.
+- **Lire une sauvegarde 4.x :**
+  - les tableaux sont des `ArrayProperty`, et leur type d'élément est dans `propertyTagType` ;
+  - les valeurs d'un tableau de structures sont directes (`values[i].properties`), sans enveloppe `value` ;
+  - un booléen se lit avec `boolValue(p)` ;
+  - les étiquettes se lisent avec `tagsOf(objet)` (`lib/shared/saveFormat.js`).
+- **Contrôle d'aller-retour :** `node --max-old-space-size=8192 tools/saveRoundTrip.js <save> <copie>`, à lancer après toute mise à jour du jeu ou du parser.
+
 ## Structure d'un fichier .sav
 
 Le parser `@etothepii/satisfactory-file-parser` produit un objet `save` avec cette structure :

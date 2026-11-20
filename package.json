@@ -7,7 +7,7 @@
     "test": "mocha --reporter mochawesome --reporter-options reportDir=test/reports,reportFilename=edit-tests,overwrite=false,timestamp=true"
   },
   "dependencies": {
-    "@etothepii/satisfactory-file-parser": "^3.3.1",
+    "@etothepii/satisfactory-file-parser": "^4.1.2",
     "canvas": "^3.2.1",
     "compression": "^1.8.1",
     "d3-contour": "^4.0.2",
@@ -16,6 +16,8 @@
     "highs": "^1.8.0",
     "javascript-lp-solver": "^1.0.3",
     "potrace": "^2.1.8",
+    "three": "^0.187.0",
+    "three-mesh-bvh": "^0.9.18",
     "ws": "^8.20.0"
   },
   "devDependencies": {
