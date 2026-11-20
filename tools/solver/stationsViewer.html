@@ -41,6 +41,7 @@ td.n { text-align: right; }
 .list tr:hover td { background: #1f252d; }
 .list tr.on td { background: #262d36; }
 .hint { color: var(--muted); font-size: 12px; }
+.pick code { display: block; font: 12px/1.4 var(--mono); white-space: pre-wrap; word-break: break-word; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; user-select: text; }
 </style>
 </head>
 <body>
@@ -50,9 +51,14 @@ td.n { text-align: right; }
   <div class="stats" id="stats"></div>
   <div class="toggles" id="toggles">
     <label><input type="checkbox" data-layer="map" checked> carte</label>
+    <label><input type="checkbox" data-layer="net" checked> réseau existant</label>
     <label><input type="checkbox" data-layer="rail" checked> voies</label>
     <label><input type="checkbox" data-layer="belts" checked> convoyeurs</label>
     <label><input type="checkbox" data-layer="nodes" checked> gisements</label>
+    <label><input type="checkbox" data-layer="others" checked> autres gisements</label>
+    <label><input type="checkbox" data-layer="modules" checked> modules</label>
+    <label><input type="checkbox" data-layer="sites" checked> reste de l'usine</label>
+    <label><input type="checkbox" data-layer="projets" checked> projets</label>
     <label><input type="checkbox" data-res="copper" checked> <span class="dot" style="background:var(--copper)"></span>cuivre</label>
     <label><input type="checkbox" data-res="iron" checked> <span class="dot" style="background:var(--iron)"></span>fer</label>
     <label><input type="checkbox" data-res="bauxite" checked> <span class="dot" style="background:var(--bauxite)"></span>bauxite</label>
@@ -62,22 +68,43 @@ td.n { text-align: right; }
 <div id="map">
   <svg id="svg" viewBox="0 0 5000 5000" role="img" aria-label="Carte du réseau de gares">
     <image id="bg" href="map.jpg" x="0" y="0" width="5000" height="5000" opacity="0.55"/>
-    <g id="g-belts"></g><g id="g-rail"></g><g id="g-nodes"></g><g id="g-stations"></g>
+    <g id="g-sites"></g><g id="g-modules"></g><g id="g-projets"></g><g id="g-others"></g><g id="g-net"></g><g id="g-belts"></g><g id="g-rail"></g><g id="g-nodes"></g><g id="g-stations"></g>
   </svg>
   <div id="tip"></div>
 </div>
 <aside id="side"></aside>
 <script>
 const RESULTS = __DATA__;
+// modules de l'usine en service (étiquettes module:<nom> de la base), communs à tous les résultats
+const MODULES = __MODULES__;
+// le reste de l'usine (bâtiments hors modules regroupés en sites) : gare, extraction, atelier
+const SITES = __SITES__;
+const SITE_COLOR = { gare: '#f4f1e8', extraction: '#c9a46a', atelier: '#7fb2ff' };
+// esquisses de projets (data/projets_viewer.json)
+const PROJETS = __PROJETS__;
+const PROJ_STYLE = {
+  zone: { fill: '#4dd0ff', fo: 0.08, stroke: '#4dd0ff', dash: '8 4', w: 2 },
+  raffineries: { fill: '#ff9f43', fo: 0.55, stroke: '#ff9f43', dash: 'none', w: 0.8 },
+  gare: { fill: '#ffffff', fo: 0.85, stroke: '#ffffff', dash: 'none', w: 0.8 },
+  voie: { fill: '#f4f1e8', fo: 0.5, stroke: '#f4f1e8', dash: 'none', w: 0.8 },
+};
+const modColor = (m) => (m.type === 'nucléaire' ? '#7ee05a' : m.type === 'carburant' ? '#f08c3a' : '#c0c8d0');
 const RES = { copper: { label: 'cuivre', color: 'var(--copper)' }, iron: { label: 'fer', color: 'var(--iron)' }, bauxite: { label: 'bauxite', color: 'var(--bauxite)' } };
+// minerais hors calcul (calque « autres gisements »)
+const OTHER = {
+  limestone: { label: 'calcaire', color: '#d8cfb0' }, coal: { label: 'charbon', color: '#8a8f98' }, caterium: { label: 'caterium', color: '#f2a93b' },
+  oil: { label: 'pétrole', color: '#b08850' }, sulfur: { label: 'soufre', color: '#e6e65a' }, quartz: { label: 'quartz', color: '#f2a7d8' },
+  uranium: { label: 'uranium', color: '#7ee05a' }, sam: { label: 'SAM', color: '#4de0c0' },
+};
+const anyRes = (r) => RES[r] || OTHER[r] || { label: r, color: '#888' };
 const PURITY = { RP_Inpure: 'impur', RP_Normal: 'normal', RP_Pure: 'pur' };
 const NS = 'http://www.w3.org/2000/svg';
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => Math.round(n).toLocaleString('fr-FR');
 const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
 
-let cur = null, selected = null;
-const shown = { map: true, rail: true, belts: true, nodes: true, copper: true, iron: true, bauxite: true };
+let cur = null, selected = null, picked = null; // picked : gisement cliqué (infos à copier)
+const shown = { map: true, net: true, rail: true, belts: true, nodes: true, others: true, modules: true, sites: true, projets: true, copper: true, iron: true, bauxite: true };
 
 // --- vue : zoom molette autour du curseur, glisser pour deplacer ---
 const svg = $('svg');
@@ -105,7 +132,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowLeft') vb.x -= step; else if (e.key === 'ArrowRight') vb.x += step;
   else if (e.key === 'ArrowUp') vb.y -= step; else if (e.key === 'ArrowDown') vb.y += step;
   else if (e.key === '+' || e.key === '=') return zoomBy(1 / 1.3); else if (e.key === '-') return zoomBy(1.3);
-  else if (e.key === 'Escape') return select(null); else return;
+  else if (e.key === 'Escape') { picked = null; return select(null); } else return;
   e.preventDefault(); applyVB();
 });
 $('zin').onclick = () => zoomBy(1 / 1.3);
@@ -121,15 +148,64 @@ function fitAll() {
 // taille des reperes constante a l'ecran
 function scaleMarks() {
   const r = svg.getBoundingClientRect(), s = Math.max(vb.w / r.width, vb.h / r.height);
-  document.querySelectorAll('.st').forEach((g) => g.setAttribute('transform', `translate(${g.dataset.x} ${g.dataset.y}) scale(${s})`));
+  document.querySelectorAll('.st, .lbl').forEach((g) => g.setAttribute('transform', `translate(${g.dataset.x} ${g.dataset.y}) scale(${s})`));
   document.querySelectorAll('.nd').forEach((c) => c.setAttribute('r', (+c.dataset.r) * s));
 }
 window.addEventListener('resize', scaleMarks);
 
 // --- dessin ---
 function draw() {
-  for (const id of ['g-belts', 'g-rail', 'g-nodes', 'g-stations']) $(id).replaceChildren();
+  for (const id of ['g-projets', 'g-sites', 'g-modules', 'g-others', 'g-net', 'g-belts', 'g-rail', 'g-nodes', 'g-stations']) $(id).replaceChildren();
+  // projets : rectangles d'esquisse, résumé au survol
+  for (const p of PROJETS) {
+    for (const r of p.rects) {
+      const st = PROJ_STYLE[r.role] || PROJ_STYLE.zone;
+      const e = el('rect', { x: r.px0, y: r.py0, width: Math.max(0.5, r.px1 - r.px0), height: Math.max(0.5, r.py1 - r.py0), fill: st.fill, 'fill-opacity': st.fo,
+        stroke: st.stroke, 'stroke-width': st.w, 'stroke-dasharray': st.dash, 'vector-effect': 'non-scaling-stroke' }, $('g-projets'));
+      e.addEventListener('pointerenter', (ev) => tip(ev, `<b>${p.nom}</b>${r.label ? ' · ' + r.label : ''}<br>${p.resume}<br>${p.equivalences}`));
+      e.addEventListener('pointerleave', hideTip);
+      if (!r.label) continue;
+      const g = el('g', { class: 'lbl', 'data-x': (r.px0 + r.px1) / 2, 'data-y': r.role === 'zone' ? r.py0 : (r.py0 + r.py1) / 2 + 4 }, $('g-projets'));
+      el('text', { x: 0, y: r.role === 'zone' ? -5 : 0, 'text-anchor': 'middle', fill: st.stroke, 'font-size': r.role === 'zone' ? 12 : 9, 'font-weight': 700, stroke: '#000', 'stroke-width': 3, 'paint-order': 'stroke' }, g).textContent = r.role === 'zone' ? p.nom + ' — ' + r.label : r.label;
+    }
+  }
+  // reste de l'usine : emprise au sol des sites, nom des sites d'au moins 10 bâtiments
+  for (const s of SITES) {
+    const c = SITE_COLOR[s.genre] || '#c0c8d0';
+    const r = el('rect', { x: s.px0, y: s.py0, width: Math.max(2, s.px1 - s.px0), height: Math.max(2, s.py1 - s.py0), fill: c, 'fill-opacity': 0.18,
+      stroke: c, 'stroke-width': 1.2, 'stroke-dasharray': '4 2', 'vector-effect': 'non-scaling-stroke' }, $('g-sites'));
+    r.addEventListener('pointerenter', (e) => tip(e, `<b>${s.label}</b> · ${s.genre} · ${fmt(s.n)} bâtiments<br>${s.contenu}<br>${fmt((s.x1 - s.x0) / 100)} × ${fmt((s.y1 - s.y0) / 100)} m<br><span class="hint">(${fmt(s.x0)} ; ${fmt(s.y0)}) – (${fmt(s.x1)} ; ${fmt(s.y1)})</span>`));
+    r.addEventListener('pointerleave', hideTip);
+    if (s.n < 10) continue;
+    const g = el('g', { class: 'lbl', 'data-x': (s.px0 + s.px1) / 2, 'data-y': s.py0 }, $('g-sites'));
+    el('text', { x: 0, y: -4, 'text-anchor': 'middle', fill: c, 'font-size': 10, 'font-weight': 600, stroke: '#000', 'stroke-width': 3, 'paint-order': 'stroke' }, g).textContent = s.label;
+  }
+  // modules en service : emprise au sol, nom
+  for (const m of MODULES) {
+    const c = modColor(m);
+    const r = el('rect', { x: m.px0, y: m.py0, width: Math.max(2, m.px1 - m.px0), height: Math.max(2, m.py1 - m.py0), fill: c, 'fill-opacity': 0.22,
+      stroke: c, 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke' }, $('g-modules'));
+    r.addEventListener('pointerenter', (e) => tip(e, `<b>module ${m.label}</b> · ${fmt(m.n)} centrales${m.niveaux.length > 1 ? ' sur ' + m.niveaux.length + ' niveaux (' + m.niveaux.join(', ') + ' m)' : ''}<br>${fmt((m.x1 - m.x0) / 100)} × ${fmt((m.y1 - m.y0) / 100)} m<br><span class="hint">(${fmt(m.x0)} ; ${fmt(m.y0)}) – (${fmt(m.x1)} ; ${fmt(m.y1)})</span>`));
+    r.addEventListener('pointerleave', hideTip);
+    const g = el('g', { class: 'lbl', 'data-x': (m.px0 + m.px1) / 2, 'data-y': m.py0 }, $('g-modules'));
+    el('text', { x: 0, y: -5, 'text-anchor': 'middle', fill: c, 'font-size': 12, 'font-weight': 700, stroke: '#000', 'stroke-width': 3, 'paint-order': 'stroke' }, g).textContent = m.label;
+  }
+  // réseau ferré en service : un chemin par rail
+  if (cur.network) {
+    const d = cur.network.map((l) => 'M' + l.map((p) => p[0] + ' ' + p[1]).join('L')).join('');
+    el('path', { d, fill: 'none', stroke: '#9aa4ae', 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke', opacity: 0.9 }, $('g-net'));
+  }
   const st = cur.stations;
+  // gisements hors calcul : anneau = déjà exploité en jeu, disque = autre minerai
+  for (const n of cur.others || []) {
+    const R = anyRes(n.res);
+    const c = el('circle', { cx: n.px, cy: n.py, r: 3, 'data-r': n.purity === 'RP_Pure' ? 4 : n.purity === 'RP_Normal' ? 3.2 : 2.5,
+      fill: n.ex ? 'none' : R.color, stroke: n.ex ? R.color : '#000', 'stroke-width': n.ex ? 2 : 1, 'vector-effect': 'non-scaling-stroke',
+      opacity: n.ex ? 0.95 : 0.7, class: 'nd', 'data-ores': n.res }, $('g-others'));
+    c.addEventListener('pointerenter', (e) => tip(e, `<b>${R.label}</b> ${PURITY[n.purity] || ''} · ${fmt(n.tp)} /min<br>${n.ex ? 'déjà exploité en jeu' : 'hors du calcul'}<br><span class="hint">(${fmt(n.x)} ; ${fmt(n.y)})</span>`));
+    c.addEventListener('pointerleave', hideTip);
+    c.addEventListener('click', () => { picked = n; side(); });
+  }
   cur.nodes.forEach((n, i) => {
     const s = st[n.st];
     el('line', { x1: n.px, y1: n.py, x2: s.px, y2: s.py, stroke: RES[n.res].color, 'stroke-width': 1.2, 'vector-effect': 'non-scaling-stroke', opacity: 0.55, 'data-st': n.st, 'data-res': n.res }, $('g-belts'));
@@ -137,9 +213,16 @@ function draw() {
     if (n.forced) c.setAttribute('stroke', '#fff');
     c.addEventListener('pointerenter', (e) => tip(e, `<b>${RES[n.res].label}</b> ${PURITY[n.purity]} · ${fmt(n.tp)} /min<br>vers ${st[n.st].label}${n.forced ? ' (déjà exploité)' : ''} · ${fmt(n.d)} m de convoyeur<br><span class="hint">(${fmt(n.x)} ; ${fmt(n.y)})</span>`));
     c.addEventListener('pointerleave', hideTip);
-    c.addEventListener('click', () => select(n.st));
+    c.addEventListener('click', () => { picked = n; select(n.st); });
   });
-  for (const [a, b, len] of cur.edges) {
+  // embranchements à construire (calcul avec réseau en service) : de la gare au rail le plus proche ou à une autre gare
+  for (const br of cur.branches || []) {
+    const A = st[br.a], B = br.b === null ? { px: br.px, py: br.py, label: 'réseau existant' } : st[br.b];
+    const l = el('line', { x1: A.px, y1: A.py, x2: B.px, y2: B.py, stroke: 'var(--rail)', 'stroke-width': 3.5, 'vector-effect': 'non-scaling-stroke', opacity: 0.9, 'stroke-dasharray': '7 4' }, $('g-rail'));
+    l.addEventListener('pointerenter', (e) => tip(e, `voie nouvelle ${A.label} – ${B.label} · ${(br.len / 1000).toFixed(2).replace('.', ',')} km`));
+    l.addEventListener('pointerleave', hideTip);
+  }
+  if (!cur.branches) for (const [a, b, len] of cur.edges) {
     const l = el('line', { x1: st[a].px, y1: st[a].py, x2: st[b].px, y2: st[b].py, stroke: 'var(--rail)', 'stroke-width': 3.5, 'vector-effect': 'non-scaling-stroke', opacity: 0.85 }, $('g-rail'));
     l.addEventListener('pointerenter', (e) => tip(e, `voie ${st[a].label} – ${st[b].label} · ${(len / 1000).toFixed(2).replace('.', ',')} km`));
     l.addEventListener('pointerleave', hideTip);
@@ -151,8 +234,8 @@ function draw() {
     const size = s.fixed ? 11 : 8;
     el('rect', { x: -size, y: -size, width: 2 * size, height: 2 * size, rx: 2, transform: 'rotate(45)', fill: dom ? RES[dom].color : '#555', stroke: s.fixed ? 'var(--accent)' : s.imposed ? '#fff' : '#000', 'stroke-width': s.fixed || s.imposed ? 3 : 2, 'stroke-dasharray': s.imposed ? '4 3' : 'none' }, g);
     el('text', { x: size + 8, y: 4, fill: '#fff', 'font-size': s.fixed ? 15 : 13, 'font-weight': 700, stroke: '#000', 'stroke-width': 3, 'paint-order': 'stroke' }, g).textContent = s.label;
-    g.addEventListener('click', () => select(k));
-    g.addEventListener('keydown', (e) => { if (e.key === 'Enter') select(k); });
+    g.addEventListener('click', () => { picked = null; select(k); });
+    g.addEventListener('keydown', (e) => { if (e.key === 'Enter') { picked = null; select(k); } });
     g.addEventListener('pointerenter', (e) => tip(e, `<b>${s.label}</b> · ${fmt(total)} / ${fmt(s.cap)} /min`));
     g.addEventListener('pointerleave', hideTip);
   });
@@ -161,8 +244,14 @@ function draw() {
 function applyVisibility() {
   $('bg').style.display = shown.map ? '' : 'none';
   $('g-rail').style.display = shown.rail ? '' : 'none';
+  $('g-net').style.display = shown.net ? '' : 'none';
   $('g-belts').style.display = shown.belts ? '' : 'none';
   $('g-nodes').style.display = shown.nodes ? '' : 'none';
+  $('g-others').style.display = shown.others ? '' : 'none';
+  $('g-modules').style.display = shown.modules ? '' : 'none';
+  $('g-sites').style.display = shown.sites ? '' : 'none';
+  $('g-projets').style.display = shown.projets ? '' : 'none';
+  document.querySelectorAll('[data-ores]').forEach((e) => { e.style.display = shown[e.dataset.ores] === false ? 'none' : ''; });
   document.querySelectorAll('[data-res]').forEach((e) => {
     if (e.tagName === 'INPUT') return;
     const hide = !shown[e.dataset.res];
@@ -176,9 +265,10 @@ function applyVisibility() {
 function summary() {
   const res = {};
   for (const n of cur.nodes) res[n.res] = (res[n.res] || 0) + 1;
-  $('stats').innerHTML = `<span><b>${cur.stations.length}</b> gares</span><span>voies <b>${String(cur.railKm).replace('.', ',')} km</b></span>`
+  $('stats').innerHTML = `<span><b>${cur.stations.length}</b> gares</span><span>${cur.newRail ? 'voie nouvelle' : 'voies'} <b>${String(cur.railKm).replace('.', ',')} km</b></span>`
     + `<span>convoyeurs <b>${String(cur.beltKm).replace('.', ',')} km</b></span><span>trains <b>${String(cur.trainKm).replace('.', ',')} km</b> par tournée</span>`
-    + `<span>${Object.entries(res).map(([r, c]) => `<b>${c}</b> ${RES[r].label}`).join(' · ')}</span>`;
+    + `<span>${Object.entries(res).map(([r, c]) => `<b>${c}</b> ${RES[r].label}`).join(' · ')}</span>`
+    + `<span><b>${(cur.others || []).length}</b> hors calcul</span>`;
 }
 function side() {
   const st = cur.stations;
@@ -187,22 +277,64 @@ function side() {
       const tot = Object.values(s.load).reduce((a, b) => a + b, 0);
       return `<tr data-k="${k}"><td><b>${s.label}</b>${s.imposed ? ' <span class="hint">imposée</span>' : ''}</td><td>${bar(s)}</td><td class="n">${fmt(tot)}</td><td>${Object.keys(s.rt).join(', ')}</td></tr>`;
     }).join('');
-    $('side').innerHTML = `<div><h2>Gares</h2><div class="sub">${cur.dests.map((d) => `<b>${d.label}</b> ← ${d.res.map((r) => RES[r].label).join(', ')}`).join(' · ')}</div></div>`
+    $('side').innerHTML = pickHtml() + `<div><h2>Gares</h2><div class="sub">${cur.dests.map((d) => `<b>${d.label}</b> ← ${d.res.map((r) => RES[r].label).join(', ')}`).join(' · ')}</div></div>`
       + `<table class="list"><tr><th>Gare</th><th>Minerai</th><th class="n">/min</th><th>Vers</th></tr>${rows}</table>`
-      + `<div class="hint">Cliquez une gare (sur la carte ou dans la liste) pour ses gisements. Zoom : molette, touches + et −, boutons. Défilement : glisser la carte ou flèches du clavier. Échap : retour à la liste.</div>`;
+      + othersLegend()
+      + `<div class="hint">Cliquez une gare (sur la carte ou dans la liste) pour ses gisements, un gisement pour copier ses informations. Zoom : molette, touches + et −, boutons. Défilement : glisser la carte ou flèches du clavier. Échap : retour à la liste.</div>`;
   } else {
     const s = st[selected], tot = Object.values(s.load).reduce((a, b) => a + b, 0);
     const ns = cur.nodes.filter((n) => n.st === selected);
     const byPur = (r) => ['RP_Pure', 'RP_Normal', 'RP_Inpure'].map((p) => ns.filter((n) => n.res === r && n.purity === p).length).join(' / ');
     const maxBelt = ns.reduce((m, n) => Math.max(m, n.d), 0);
-    $('side').innerHTML = `<div><button id="back" type="button">← toutes les gares</button></div>`
+    $('side').innerHTML = `<div><button id="back" type="button">← toutes les gares</button></div>` + pickHtml()
       + `<div><h2>${s.label}${s.fixed ? ' (arrivée)' : s.imposed ? ' (imposée)' : ''}</h2><div class="sub">(${fmt(s.x)} ; ${fmt(s.y)}) · ${ns.length} gisements · convoyeur le plus long ${fmt(maxBelt)} m${s.allow ? '<br>minerais acceptés : ' + s.allow.map((r) => RES[r].label).join(', ') : ''}</div></div>`
-      + `<div>${bar(s)}<div class="sub" style="margin-top:4px">${fmt(tot)} / ${fmt(s.cap)} /min (${Math.round(100 * tot / s.cap)} %)</div></div>`
-      + `<table><tr><th>Minerai</th><th class="n">/min</th><th class="n">pur / normal / impur</th></tr>${Object.entries(s.load).map(([r, v]) => `<tr><td><span class="dot" style="background:${RES[r].color}"></span> ${RES[r].label}</td><td class="n">${fmt(v)}</td><td class="n">${byPur(r)}</td></tr>`).join('')}</table>`
+      + (s.existingDocks
+        ? `<div class="sub">quais existants : ${s.existingDocks.map((d, i) => `q${i + 1} ` + (d.res ? `${RES[d.res] ? RES[d.res].label : d.res} ${fmt(d.load)}` : d.libre ? 'libre' : d.autre)).join(' · ')}<br>ajouté par le calcul : ${fmt(tot)} /min</div>`
+        : `<div>${bar(s)}<div class="sub" style="margin-top:4px">${fmt(tot)} / ${fmt(s.cap)} /min (${Math.round(100 * tot / s.cap)} %)</div></div>`)
+      + (s.branch ? `<div class="sub">raccord : ${fmt(s.branch.len)} m de voie nouvelle vers ${s.branch.to || 'le réseau existant'}</div>` : '')
+      + `<table><tr><th>Minerai</th><th class="n">/min</th>${s.docks ? '<th class="n">quais</th>' : ''}<th class="n">pur / normal / impur</th></tr>${Object.entries(s.load).map(([r, v]) => `<tr><td><span class="dot" style="background:${RES[r].color}"></span> ${RES[r].label}</td><td class="n">${fmt(v)}</td>${s.docks ? `<td class="n">${s.docks[r] || 0}</td>` : ''}<td class="n">${byPur(r)}</td></tr>`).join('')}</table>`
       + `<table><tr><th>Aller-retour vers</th><th class="n">min</th></tr>${Object.entries(s.rt).map(([d, v]) => `<tr><td>${d}</td><td class="n">${String(v).replace('.', ',')}</td></tr>`).join('') || '<tr><td colspan="2" class="hint">aucune desserte</td></tr>'}</table>`;
-    $('back').onclick = () => select(null);
+    $('back').onclick = () => { picked = null; select(null); };
   }
-  document.querySelectorAll('.list tr[data-k]').forEach((tr) => { tr.onclick = () => select(+tr.dataset.k); });
+  document.querySelectorAll('.list tr[data-k]').forEach((tr) => { tr.onclick = () => { picked = null; select(+tr.dataset.k); }; });
+  if ($('copy')) {
+    $('copy').onclick = async () => { $('copied').textContent = (await copyText(nodeText(picked))) ? 'copié' : 'copie refusée : sélectionner le texte'; };
+  }
+}
+// --- gisement cliqué : texte à copier (coordonnées du jeu, en UU) ---
+function nodeText(n) {
+  const R = anyRes(n.res);
+  const pos = `${n.x},${n.y}${n.z != null ? ',' + n.z : ''}`;
+  let where;
+  if (n.st === undefined) where = n.ex ? 'déjà exploité en jeu' : 'hors du calcul';
+  else { const s = cur.stations[n.st]; where = `-> ${s.label} (${s.x},${s.y}), convoyeur ${n.d} m${n.forced ? ', déjà exploité' : ''}`; }
+  return `gisement ${R.label} ${PURITY[n.purity] || ''} ${n.tp}/min @ ${pos} ; ${where} ; calcul ${cur.name}`;
+}
+function pickHtml() {
+  if (!picked) return '';
+  const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  return `<div class="pick"><h2>Gisement</h2><code>${esc(nodeText(picked))}</code>`
+    + `<div style="display:flex;gap:8px;align-items:center;margin-top:6px"><button id="copy" type="button">Copier</button><span id="copied" class="hint"></span></div></div>`;
+}
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch (e) {
+    const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
+    ta.remove(); return ok;
+  }
+}
+function othersLegend() {
+  const o = cur.others || [];
+  if (!o.length) return '';
+  const count = {};
+  for (const n of o) { const k = n.res + (n.ex ? ':ex' : ''); count[k] = (count[k] || 0) + 1; }
+  const rows = Object.entries(count).sort((a, b) => b[1] - a[1]).map(([k, c]) => {
+    const [r, ex] = k.split(':'), R = anyRes(r);
+    const mark = ex ? `<span class="dot" style="border:2px solid ${R.color};background:none"></span>` : `<span class="dot" style="background:${R.color}"></span>`;
+    return `<tr><td>${mark} ${R.label}${ex ? ' <span class="hint">déjà exploité</span>' : ''}</td><td class="n">${c}</td></tr>`;
+  }).join('');
+  return `<div><h2>Gisements hors calcul</h2><div class="sub">anneau : déjà exploité en jeu · disque : minerai non desservi par ce calcul</div></div>`
+    + `<table><tr><th>Minerai</th><th class="n">gisements</th></tr>${rows}</table>`;
 }
 function bar(s) {
   const tot = Math.max(s.cap, Object.values(s.load).reduce((a, b) => a + b, 0));
@@ -220,7 +352,7 @@ document.querySelectorAll('#toggles input').forEach((i) => i.addEventListener('c
 const sel = $('result');
 RESULTS.forEach((r, i) => { const o = document.createElement('option'); o.value = i; o.textContent = r.name + ' — ' + r.dests.map((d) => d.label).join(' + '); sel.appendChild(o); });
 sel.onchange = () => load(+sel.value);
-function load(i) { cur = RESULTS[i]; selected = null; summary(); draw(); side(); fitAll(); }
+function load(i) { cur = RESULTS[i]; selected = null; picked = null; summary(); draw(); side(); fitAll(); }
 // le calcul le plus recent (ses gares sont celles des balises « solveur G<n> » posees en jeu)
 const start = RESULTS.reduce((b, r, i) => (String(r.date || '') > String(RESULTS[b].date || '') ? i : b), 0);
 sel.value = start; load(start);

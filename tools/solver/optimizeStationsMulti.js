@@ -27,6 +27,17 @@
  *                 « exploite » dans la partie, désignés par l'utilisateur) ; rapprochés des gisements de la carte à 1 m près
  *   rt=non      : capacité des gares indépendante du temps de trajet (4 quais × 2 convoyeurs Mk6 = 9 600/min) ;
  *                 règle de l'utilisateur : un trajet trop long se compense en ajoutant des trains
+ *   quais=mono  : un seul minerai par quai (pas de trieur au déchargement) : chaque minerai d'une gare occupe
+ *                 ceil(charge / capacité d'un quai) quais, et la somme ne dépasse pas les 4 quais de la gare
+ *   beltMax=<m> : longueur de convoyeur au-delà de laquelle le coût devient exponentiel : un convoyeur de d mètres coûte
+ *                 d jusqu'à beltMax, puis beltMax × exp((d − beltMax) / beltTau) ; défaut : coût linéaire sans seuil
+ *   beltTau=100 : échelle de l'exponentielle, en mètres (avec beltMax=500 : 600 m coûtent comme 1 360 m, 800 m comme 10 km)
+ *   remplissage=90 : remplissage minimal d'une gare libre, en % de sa capacité ; en dessous, pénalité de 500 par
+ *                 minerai/min manquant (0 : pas de pénalité, le nombre de gares n'est plus freiné que par les trajets)
+ *   reseauJson=<fichier> : réseau ferré en service (garesJeu.js : data/reseau_jeu.json). Le coût des trains devient la
+ *                 voie nouvelle à poser (× 2, double voie) : chaque nouvelle gare se raccorde au plus court, au rail
+ *                 existant le plus proche ou à une autre nouvelle gare (arbre de longueur minimale) ; les trajets du
+ *                 réseau existant roulent déjà et ne coûtent rien. Les arrivées et les gares imposées sont sur ce réseau
  *   out=<nom>   : sorties data/stations_multi_<nom>.svg et .json (défaut : data/stations_multi.svg, sans JSON)
  */
 
@@ -47,11 +58,16 @@ const OUT_TAG       = ARGS.out || null;
 const OUTPUT_SVG    = path.join(__dirname, '..', '..', 'data', OUT_TAG ? `stations_multi_${OUT_TAG}.svg` : 'stations_multi.svg');
 const OUTPUT_JSON   = OUT_TAG ? path.join(__dirname, '..', '..', 'data', `stations_multi_${OUT_TAG}.json`) : null;
 const RT_CAPACITY   = ARGS.rt !== 'non'; // capacité selon le temps de trajet (comportement d'origine)
+const QUAI_MONO     = ARGS.quais === 'mono'; // un minerai par quai
+const BELT_MAX      = ARGS.beltMax ? Number(ARGS.beltMax) * 100 : Infinity; // UU ; au-delà, coût exponentiel
+const BELT_TAU      = (Number(ARGS.beltTau) || 100) * 100;                  // UU
+const FILL_MIN      = ARGS.remplissage !== undefined ? Number(ARGS.remplissage) / 100 : 0.9; // remplissage minimal d'une gare libre
 
 const DIST_WEIGHT       = parseFloat(ARGS.dw) || 3;
 const SA_ITERATIONS     = parseInt(ARGS.sa)   || 200000;
 const SA_TOP_K          = parseInt(ARGS.topK) || 1;
 const DOCKS_PER_STATION = 4;
+const BELT_CAP_PER_DOCK = 2400;  // 2 × Mk6 (1200/min)
 const DOCK_CAPACITY     = 9600;  // items par dock par voyage (48 stacks × 200)
 const LOAD_UNLOAD_TIME = 1;     // min (2 × 30s)
 const FILL_TIME         = 4;     // min pour remplir un dock (9600 / 2×1200)
@@ -105,6 +121,7 @@ DESTS.forEach((d, k) => d.res.forEach((r) => { RES_DEST[r] = k; }));
 for (const r of RES_IDS) if (RES_DEST[r] === undefined) throw new Error('dest= : pas d\'arrivée pour ' + r);
 // Gares fixes (positions imposées, non déplaçables par le SA) : les arrivées
 // Gares imposées : position fixe, minerais acceptés (fixe=)
+const FREED = []; // gisements rendus au calcul par un quai libéré (garesJeu.js --libere), même s'ils sont exploités
 const IMPOSED = ARGS.fixe
   ? ARGS.fixe.split(';').filter(Boolean).map((d, i) => {
     const [res, xy, label] = d.split('@');
@@ -117,13 +134,20 @@ const IMPOSED = ARGS.fixe
 if (ARGS.fixeJson) {
   const list = JSON.parse(fs.readFileSync(path.resolve(ARGS.fixeJson), 'utf8'));
   for (const g of list) {
-    const allow = g.allow ? g.allow.filter((r) => RES_IDS.includes(r)) : RES_IDS.slice();
-    IMPOSED.push({ x: g.x, y: g.y, label: g.label, allow, deposits: (g.deposits || []).filter((dp) => RES_IDS.includes(dp.res)) });
+    // docks (garesJeu.js) : contenu des quais d'une gare existante ; le solveur ne remplit que les quais libres et la
+    // marge des quais d'un seul minerai desservi
+    let allow = g.allow ? g.allow.filter((r) => RES_IDS.includes(r)) : RES_IDS.slice();
+    if (g.docks) {
+      const libre = g.docks.some((d) => d.libre);
+      allow = RES_IDS.filter((r) => libre || g.docks.some((d) => d.res === r && d.load < BELT_CAP_PER_DOCK));
+    }
+    IMPOSED.push({ x: g.x, y: g.y, label: g.label, allow, docks: g.docks || null, deposits: (g.deposits || []).filter((dp) => RES_IDS.includes(dp.res)) });
+    for (const fr of g.freed || []) FREED.push(fr); // gisements d'un quai libéré : rendus au calcul
   }
 }
 const N_DESTS = DESTS.length;
 const FIXED_STATIONS = DESTS.map((d) => ({ x: d.x, y: d.y, label: d.label, allow: d.allow }))
-  .concat(IMPOSED.map((d) => ({ x: d.x, y: d.y, label: d.label, allow: d.allow, imposed: true })));
+  .concat(IMPOSED.map((d) => ({ x: d.x, y: d.y, label: d.label, allow: d.allow, imposed: true, ...(d.docks ? { docks: d.docks } : {}) })));
 
 // ─── Coordonnées ────────────────────────────────────────────────────────────
 function gameToPixel(gx, gy) {
@@ -135,7 +159,8 @@ function gameToPixel(gx, gy) {
 
 // Gisements déjà exploités (exploitesJson=) : positions en jeu, comparées à celles de la carte
 const EXPLOITED = ARGS.exploitesJson ? JSON.parse(fs.readFileSync(path.resolve(ARGS.exploitesJson), 'utf8')) : [];
-const isExploited = (m) => EXPLOITED.some((e) => Math.hypot(e.x - m.x, e.y - m.y) < 100);
+const isExploited = (m) => EXPLOITED.some((e) => Math.hypot(e.x - m.x, e.y - m.y) < 100)
+  && !FREED.some((e) => Math.hypot(e.x - m.x, e.y - m.y) < 100);
 
 // ─── Chargement de tous les nodes ───────────────────────────────────────────
 function loadAllNodes() {
@@ -161,6 +186,76 @@ function loadAllNodes() {
   }
   if (EXPLOITED.length) console.log(`gisements déjà exploités ignorés : ${skipped} (sur ${EXPLOITED.length} étiquetés)`);
   return allNodes;
+}
+
+// ─── Réseau ferré en service (reseauJson=) ──────────────────────────────────
+// Points des rails tous les 25 m au plus, rangés dans une grille de 100 m pour trouver vite le rail le plus proche
+const NET = ARGS.reseauJson ? (() => {
+  const { rails } = JSON.parse(fs.readFileSync(path.resolve(ARGS.reseauJson), 'utf8'));
+  const CELL = 10000, grid = new Map();
+  const add = (x, y) => { const k = Math.floor(x / CELL) + ',' + Math.floor(y / CELL); let a = grid.get(k); if (!a) grid.set(k, (a = [])); a.push(x, y); };
+  for (const line of rails) {
+    add(line[0][0], line[0][1]);
+    for (let i = 1; i < line.length; i++) {
+      const [x0, y0] = line[i - 1], [x1, y1] = line[i];
+      const k = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 2500));
+      for (let j = 1; j <= k; j++) add(x0 + (x1 - x0) * j / k, y0 + (y1 - y0) * j / k);
+    }
+  }
+  return { rails, grid, CELL, memo: new Map() };
+})() : null;
+
+/** Point du réseau en service le plus proche de p : { d, x, y } (anneaux de cases croissants autour de p) */
+function netNearest(p) {
+  const key = Math.round(p.x) + ',' + Math.round(p.y);
+  const hit = NET.memo.get(key);
+  if (hit) return hit;
+  const { grid, CELL } = NET, cx = Math.floor(p.x / CELL), cy = Math.floor(p.y / CELL);
+  let best = Infinity, bx = 0, by = 0;
+  const scan = (i, j) => {
+    const a = grid.get((cx + i) + ',' + (cy + j));
+    if (!a) return;
+    for (let k = 0; k < a.length; k += 2) { const d = Math.hypot(a[k] - p.x, a[k + 1] - p.y); if (d < best) { best = d; bx = a[k]; by = a[k + 1]; } }
+  };
+  for (let r = 0; r < 400; r++) {
+    if (r === 0) scan(0, 0);
+    else {
+      for (let i = -r; i <= r; i++) { scan(i, -r); scan(i, r); }
+      for (let j = -r + 1; j <= r - 1; j++) { scan(-r, j); scan(r, j); }
+    }
+    if (best <= r * CELL) break; // les cases suivantes sont toutes plus loin
+  }
+  const res = { d: best, x: bx, y: by };
+  if (NET.memo.size > 200000) NET.memo.clear();
+  NET.memo.set(key, res);
+  return res;
+}
+
+/** Voie nouvelle : arbre de longueur minimale qui raccorde les gares libres au réseau en service (nœud virtuel) */
+function netRail(stations) {
+  const idx = stations.map((s, i) => (s.fixed ? -1 : i)).filter((i) => i >= 0);
+  const n = idx.length, inT = new Array(n).fill(false), best = new Array(n), par = new Array(n).fill(-1);
+  for (let a = 0; a < n; a++) best[a] = netNearest(stations[idx[a]]).d;
+  let total = 0;
+  const links = [];
+  for (let it = 0; it < n; it++) {
+    let u = -1;
+    for (let a = 0; a < n; a++) if (!inT[a] && (u < 0 || best[a] < best[u])) u = a;
+    inT[u] = true; total += best[u];
+    links.push({ s: idx[u], to: par[u] < 0 ? null : idx[par[u]], len: best[u] });
+    for (let a = 0; a < n; a++) {
+      if (inT[a]) continue;
+      const d = dist(stations[idx[u]], stations[idx[a]]);
+      if (d < best[a]) { best[a] = d; par[a] = u; }
+    }
+  }
+  return { total, links };
+}
+
+/** Coût des trains : voie nouvelle × 2 (double voie) avec le réseau en service, sinon allers-retours le long de l'arbre */
+function trainCost(stations, allNodes, asg) {
+  if (NET) return 2 * netRail(stations).total;
+  return MULTI_DEST ? multiTrainDist(stations, allNodes, asg) : totalTrainDist(stations);
 }
 
 // ─── Géométrie ──────────────────────────────────────────────────────────────
@@ -252,7 +347,10 @@ function multiTrainDist(stations, allNodes, assignments) {
   const { distFrom } = computeDistFromRoots(stations);
   const dests = stationDests(stations, allNodes, assignments);
   let total = 0;
-  for (let s = 0; s < stations.length; s++) for (const k of dests[s]) total += 2 * distFrom[k][s];
+  for (let s = 0; s < stations.length; s++) {
+    if (stations[s].docks) continue; // gare existante : sa tournée roule déjà, la compléter ne coûte pas de trajet
+    for (const k of dests[s]) total += 2 * distFrom[k][s];
+  }
   return total;
 }
 
@@ -261,6 +359,7 @@ function totalTrainDist(stations) {
   const { distToRoot } = computeDistToRoot(stations);
   let total = 0;
   for (let s = 1; s < stations.length; s++) {
+    if (stations[s].docks) continue; // gare existante : sa tournée roule déjà
     total += 2 * distToRoot[s];
   }
   return total;
@@ -273,7 +372,6 @@ function totalTrainDist(stations) {
  * - cappé à 2×1200 = 2400/min par dock (limite physique des belts Mk6)
  * × 4 docks par gare
  */
-const BELT_CAP_PER_DOCK = 2400; // 2 × Mk6 (1200/min)
 
 function stationMaxThroughput(rtMin) {
   if (!RT_CAPACITY) return BELT_CAP_PER_DOCK * DOCKS_PER_STATION;
@@ -291,6 +389,7 @@ function cloneStation(s) {
   if (s.label) c.label = s.label;
   if (s.allow) c.allow = s.allow;
   if (s.imposed) c.imposed = true;
+  if (s.docks) c.docks = s.docks;
   return c;
 }
 
@@ -302,16 +401,52 @@ function cloneStations(stations) {
 // Gisements affectés d'office à une gare imposée (indice du gisement -> libellé de la gare), calculé dans main()
 let FORCED = [];
 
+/** Gare existante (docks de garesJeu.js) : quais libres manquants pour la charge nouvelle lr, un minerai par quai ; la
+ *  charge d'un minerai remplit d'abord la marge de ses quais existants, le reste prend des quais libres. > 0 = trop. */
+function specDocksOver(lr, docks, dockTP) {
+  let need = 0;
+  for (const r in lr) {
+    if (!(lr[r] > 0)) continue;
+    const room = docks.reduce((s, d) => s + (d.res === r ? Math.max(0, dockTP - d.load) : 0), 0);
+    if (lr[r] - room > 1e-9) need += Math.ceil((lr[r] - room) / dockTP - 1e-9);
+  }
+  return need - docks.filter((d) => d.libre).length;
+}
+/** Gare existante, minerais mêlés permis : capacité restante (marges des quais de minerai + quais libres) */
+function specRoom(docks, dockTP) {
+  return docks.reduce((s, d) => s + (d.libre ? dockTP : d.res ? Math.max(0, dockTP - d.load) : 0), 0);
+}
+
+/** Quais occupés quand chaque quai ne porte qu'un minerai : ceil(charge du minerai / capacité d'un quai), sommé */
+function docksUsed(loadByRes, dockTP) {
+  let n = 0;
+  for (const r in loadByRes) if (loadByRes[r] > 0) n += Math.ceil(loadByRes[r] / dockTP - 1e-9);
+  return n;
+}
+
 function assignNodes(allNodes, stations, maxTP) {
   const assignments = new Array(allNodes.length).fill(-1);
   const loads       = new Array(stations.length).fill(0);
+  const loadsR      = stations.map(() => ({})); // charge par minerai (quais=mono)
+  const add = (i, s) => {
+    assignments[i] = s;
+    loads[s] += allNodes[i].throughput;
+    loadsR[s][allNodes[i].resource] = (loadsR[s][allNodes[i].resource] || 0) + allNodes[i].throughput;
+  };
+  const fits = (n, s) => {
+    const dockTP = maxTP[s] / DOCKS_PER_STATION;
+    const docks = stations[s].docks;
+    if (!QUAI_MONO) return loads[s] + n.throughput <= (docks ? specRoom(docks, dockTP) : maxTP[s]);
+    const lr = Object.assign({}, loadsR[s]);
+    lr[n.resource] = (lr[n.resource] || 0) + n.throughput;
+    return docks ? specDocksOver(lr, docks, dockTP) <= 0 : docksUsed(lr, dockTP) <= DOCKS_PER_STATION;
+  };
   if (FORCED.length) {
     const byLabel = {};
     stations.forEach((s, k) => { if (s.fixed) byLabel[s.label] = k; });
     FORCED.forEach((label, i) => {
       if (label == null || byLabel[label] === undefined) return;
-      assignments[i] = byLabel[label];
-      loads[byLabel[label]] += allNodes[i].throughput;
+      add(i, byLabel[label]);
     });
   }
 
@@ -332,14 +467,11 @@ function assignNodes(allNodes, stations, maxTP) {
     let bestS = -1, bestD = Infinity;
     for (let s = 0; s < stations.length; s++) {
       if (stations[s].allow && !stations[s].allow.includes(n.resource)) continue;
-      if (loads[s] + n.throughput > maxTP[s]) continue;
+      if (!fits(n, s)) continue;
       const d = dist(n, stations[s]);
       if (d < bestD) { bestD = d; bestS = s; }
     }
-    if (bestS >= 0) {
-      assignments[idx] = bestS;
-      loads[bestS] += n.throughput;
-    }
+    if (bestS >= 0) add(idx, bestS);
   }
 
   // Passe 2 : overflow → plus proche (sera pénalisé)
@@ -351,8 +483,7 @@ function assignNodes(allNodes, stations, maxTP) {
       const d = dist(allNodes[i], stations[s]);
       if (d < bestD) { bestD = d; bestS = s; }
     }
-    assignments[i] = bestS;
-    loads[bestS] += allNodes[i].throughput;
+    add(i, bestS);
   }
 
   return assignments;
@@ -367,17 +498,47 @@ function totalConveyorDist(allNodes, stations, assignments) {
   return total;
 }
 
+/** Coût d'un convoyeur de longueur d : linéaire jusqu'à BELT_MAX, exponentiel au-delà (continu au seuil). L'exposant est
+ *  borné à 50 et prolongé linéairement, pour que le coût reste fini et départage encore deux placements très lointains. */
+function beltCost(d) {
+  if (d <= BELT_MAX) return d;
+  const x = (d - BELT_MAX) / BELT_TAU;
+  return BELT_MAX * Math.exp(Math.min(x, 50)) * (1 + Math.max(0, x - 50));
+}
+
+function conveyorCost(allNodes, stations, assignments) {
+  let total = 0;
+  for (let i = 0; i < allNodes.length; i++) total += beltCost(dist(allNodes[i], stations[assignments[i]]));
+  return total;
+}
+
 function capacityPenalty(allNodes, stations, assignments, maxTP) {
   const loads = new Array(stations.length).fill(0);
+  const loadsR = stations.map(() => ({}));
   for (let i = 0; i < allNodes.length; i++) {
     loads[assignments[i]] += allNodes[i].throughput;
+    const lr = loadsR[assignments[i]];
+    lr[allNodes[i].resource] = (lr[allNodes[i].resource] || 0) + allNodes[i].throughput;
   }
   let penalty = 0;
   for (let s = 0; s < stations.length; s++) {
+    if (stations[s].docks) {
+      // gare existante : seuls ses quais libres et la marge de ses quais de minerai comptent
+      const dockTP = maxTP[s] / DOCKS_PER_STATION, docks = stations[s].docks;
+      const over = QUAI_MONO ? Math.max(0, specDocksOver(loadsR[s], docks, dockTP)) * dockTP : Math.max(0, loads[s] - specRoom(docks, dockTP));
+      penalty += over * 1000;
+      continue;
+    }
     if (loads[s] > maxTP[s]) {
       penalty += (loads[s] - maxTP[s]) * 1000;
     }
-    const minTP = maxTP[s] * 0.9;
+    if (QUAI_MONO) {
+      // quais en trop : un minerai par quai
+      const dockTP = maxTP[s] / DOCKS_PER_STATION;
+      const over   = docksUsed(loadsR[s], dockTP) - DOCKS_PER_STATION;
+      if (over > 0) penalty += over * dockTP * 1000;
+    }
+    const minTP = maxTP[s] * FILL_MIN;
     if (loads[s] > 0 && loads[s] < minTP && !stations[s].fixed) {
       penalty += (minTP - loads[s]) * 500;
     }
@@ -389,8 +550,8 @@ function totalCost(stations, allNodes) {
   const { distToRoot } = computeDistToRoot(stations);
   const maxTP = distToRoot.map(d => stationMaxThroughput(2 * d / TRAIN_SPEED));
   const asg   = assignNodes(allNodes, stations, maxTP);
-  return (MULTI_DEST ? multiTrainDist(stations, allNodes, asg) : totalTrainDist(stations))
-    + DIST_WEIGHT * totalConveyorDist(allNodes, stations, asg)
+  return trainCost(stations, allNodes, asg)
+    + DIST_WEIGHT * conveyorCost(allNodes, stations, asg)
     + capacityPenalty(allNodes, stations, asg, maxTP);
 }
 
@@ -585,7 +746,7 @@ function main() {
   console.log(`=== Optimisation multi-ressources (gares partagées, ${RT_CAPACITY ? 'capacité dynamique' : 'capacité fixe, sans temps de trajet'}) ===`);
   console.log(`ressources: ${RES_IDS.join(', ')} ; arrivées: ${DESTS.map((d) => `${d.label} (${d.x}, ${d.y}) <- ${d.res.join('+')}`).join(' ; ')}`);
   if (IMPOSED.length) console.log(`gares imposées: ${IMPOSED.map((d) => `${d.label} (${d.x}, ${d.y}) ${d.allow.join('+')}`).join(' ; ')}`);
-  console.log(`dw=${DIST_WEIGHT}, ${DOCKS_PER_STATION} docks/gare, sa=${SA_ITERATIONS}, topK=${SA_TOP_K}`);
+  console.log(`dw=${DIST_WEIGHT}, ${DOCKS_PER_STATION} docks/gare, sa=${SA_ITERATIONS}, topK=${SA_TOP_K}${QUAI_MONO ? ', un minerai par quai' : ''}${Number.isFinite(BELT_MAX) ? `, convoyeurs exponentiels au-delà de ${BELT_MAX / 100} m (échelle ${BELT_TAU / 100} m)` : ''}`);
   console.log(`capacité/dock: ${DOCK_CAPACITY}/(rt+${LOAD_UNLOAD_TIME}) items/min, plancher à rt=${FILL_TIME}min\n`);
 
   const allNodes    = loadAllNodes();
@@ -637,7 +798,7 @@ function main() {
     const { distToRoot } = computeDistToRoot(bestStations);
     const maxTP    = distToRoot.map(d => stationMaxThroughput(2 * d / TRAIN_SPEED));
     const asg      = assignNodes(allNodes, bestStations, maxTP);
-    const trainD   = MULTI_DEST ? multiTrainDist(bestStations, allNodes, asg) : totalTrainDist(bestStations);
+    const trainD   = trainCost(bestStations, allNodes, asg);
     const ct       = totalConveyorDist(allNodes, bestStations, asg);
     const trainMin = (trainD / TRAIN_SPEED).toFixed(1);
     console.log(`  k=${String(k).padStart(2)} train=${trainMin.padStart(6)}min conv=${(ct/100).toFixed(0).padStart(6)}m cost=${bestCost.toFixed(0)}`);
@@ -667,7 +828,7 @@ function main() {
   const maxTP       = distToRoot.map(d => stationMaxThroughput(2 * d / TRAIN_SPEED));
   const assignments = assignNodes(allNodes, stations, maxTP);
 
-  const trainD        = MULTI_DEST ? multiTrainDist(stations, allNodes, assignments) : totalTrainDist(stations);
+  const trainD        = trainCost(stations, allNodes, assignments);
   const { distFrom }  = computeDistFromRoots(stations);
   const dests         = stationDests(stations, allNodes, assignments);
   // aller-retour (min) vers chaque arrivee servie : « Amsterdam 2.8 / Hub nord 5.1 »
@@ -675,8 +836,22 @@ function main() {
   const convD         = totalConveyorDist(allNodes, stations, assignments);
   const penalty       = capacityPenalty(allNodes, stations, assignments, maxTP);
   const totalTrainMin = (trainD / TRAIN_SPEED).toFixed(1);
-  console.log(`\n── Résultat: ${stations.length} gares, temps train total: ${totalTrainMin} min ──`);
+  const net = NET ? netRail(stations) : null;
+  const branch = {}; // gare -> { to, len, x, y } (raccord au réseau en service ou à une autre gare)
+  if (net) for (const l of net.links) {
+    const p = l.to === null ? netNearest(stations[l.s]) : stations[l.to];
+    branch[l.s] = { to: l.to, len: l.len, x: p.x, y: p.y };
+  }
+  console.log(NET
+    ? `\n── Résultat: ${stations.length} gares, voie nouvelle ${(net.total / 100000).toFixed(1)} km (${(2 * net.total / 100000).toFixed(1)} km de rail en double voie) ──`
+    : `\n── Résultat: ${stations.length} gares, temps train total: ${totalTrainMin} min ──`);
   console.log(`   coût: train=${(trainD/100).toFixed(0)}m  belt=${(convD/100).toFixed(0)}m (×${DIST_WEIGHT}=${(convD*DIST_WEIGHT/100).toFixed(0)}m)  penalty=${penalty.toFixed(0)}`);
+  {
+    const lens = allNodes.map((n, i) => dist(n, stations[assignments[i]]));
+    const longs = lens.filter((d) => d > BELT_MAX);
+    console.log(`   convoyeur le plus long: ${(Math.max(...lens) / 100).toFixed(0)}m`
+      + (Number.isFinite(BELT_MAX) ? ` ; au-delà de ${BELT_MAX / 100}m : ${longs.length}${longs.length ? ' (' + longs.map((d) => (d / 100).toFixed(0)).sort((a, b) => b - a).join(', ') + ' m)' : ''}` : ''));
+  }
   for (let c = 0; c < stations.length; c++) {
     const s  = stations[c];
     const sn = allNodes.filter((_, i) => assignments[i] === c);
@@ -697,11 +872,20 @@ function main() {
 
     const cap  = Math.round(maxTP[c]);
     const pct  = cap > 0 ? Math.round(100 * totalTp / cap) : 0;
-    const warn = totalTp > cap ? ' !! OVER'
-      : (totalTp > 0 && pct < 90 && !s.fixed) ? ' ~ UNDER'
+    const dockTP = maxTP[c] / DOCKS_PER_STATION;
+    const nDocks = docksUsed(tpPerRes, dockTP);
+    const specOver = s.docks ? (QUAI_MONO ? specDocksOver(tpPerRes, s.docks, dockTP) : totalTp - specRoom(s.docks, dockTP)) : 0;
+    const warn = (s.docks ? specOver > 0 : (totalTp > cap || (QUAI_MONO && nDocks > DOCKS_PER_STATION))) ? ' !! OVER'
+      : (totalTp > 0 && pct < FILL_MIN * 100 && !s.fixed) ? ' ~ UNDER'
       : '';
+    const quaiStr = s.docks
+      ? ' existants [' + s.docks.map((d, i) => `q${i + 1} ` + (d.res ? `${RES_ABBR[d.res] || d.res} ${d.load}` : d.libre ? 'libre' : 'pris')).join(', ') + ']'
+      : QUAI_MONO && totalTp > 0
+        ? ' quais ' + RES_IDS.filter((r) => tpPerRes[r] > 0).map((r) => `${RES_ABBR[r]}×${Math.ceil(tpPerRes[r] / dockTP - 1e-9)}`).join(' ')
+        : '';
+    const rac = branch[c] ? ` raccord ${(branch[c].len / 100).toFixed(0)}m -> ${branch[c].to === null ? 'réseau' : 'G' + (branch[c].to + 1)}` : '';
 
-    console.log(`  G${String(c+1).padStart(2)}${fl} (${s.x.toFixed(0)}, ${s.y.toFixed(0)}) ${resStr} total=${totalTp}/${cap} (${pct}%) rt=${rt}min conv_max=${(mx/100).toFixed(0)}m${warn}`);
+    console.log(`  G${String(c+1).padStart(2)}${fl} (${s.x.toFixed(0)}, ${s.y.toFixed(0)}) ${resStr}${quaiStr} total=${totalTp}${s.docks ? '' : '/' + cap + ' (' + pct + '%)'}${NET ? rac : ' rt=' + rt + 'min'} conv_max=${(mx/100).toFixed(0)}m${warn}`);
   }
 
   // JSON (gares, charges par ressource, liaisons de l'arbre)
@@ -712,11 +896,16 @@ function main() {
       date: new Date().toISOString(), args: ARGS, resources: RES_IDS, rtCapacity: RT_CAPACITY,
       dests: DESTS.map((d) => ({ label: d.label, x: d.x, y: d.y, res: d.res, allow: d.allow })),
       imposed: IMPOSED,
-      trainKm: trainD / 100000, beltKm: convD / 100000,
+      trainKm: trainD / 100000, beltKm: convD / 100000, newRailKm: net ? net.total / 100000 : null,
       stations: stations.map((s, c) => {
         const load = {};
         for (let i = 0; i < allNodes.length; i++) if (assignments[i] === c) load[allNodes[i].resource] = (load[allNodes[i].resource] || 0) + allNodes[i].throughput;
-        return { label: label(c), x: Math.round(s.x), y: Math.round(s.y), fixed: !!s.fixed, imposed: !!s.imposed, allow: s.allow || null, load, cap: Math.round(maxTP[c]),
+        const dockTP = maxTP[c] / DOCKS_PER_STATION;
+        // quais par minerai d'une nouvelle gare ; gare existante : contenu de ses quais (existingDocks), complété par load
+        const docks = s.docks ? null : Object.fromEntries(Object.entries(load).map(([r, l]) => [r, Math.ceil(l / dockTP - 1e-9)]));
+        return { label: label(c), x: Math.round(s.x), y: Math.round(s.y), fixed: !!s.fixed, imposed: !!s.imposed, allow: s.allow || null, load, docks,
+          existingDocks: s.docks || null, cap: Math.round(maxTP[c]),
+          branch: branch[c] ? { to: branch[c].to === null ? null : label(branch[c].to), len: Math.round(branch[c].len / 100), x: Math.round(branch[c].x), y: Math.round(branch[c].y) } : null,
           rtMin: Object.fromEntries([...dests[c]].map((k) => [FIXED_STATIONS[k].label, +(2 * distFrom[k][c] / TRAIN_SPEED).toFixed(1)])),
           nodes: allNodes.filter((_, i) => assignments[i] === c).length };
       }),
