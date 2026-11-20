@@ -186,6 +186,11 @@ const NATIVE_SPECS = {
   // Repartiteur intelligent : regles de tri (FSplitterSortRule de 16 octets passe par valeur = par adresse, ABI MSVC x64)
   splitterAddSortRule: ['game', '?AddSortRule@AFGBuildableSplitterSmart@@QEAAXUFSplitterSortRule@@@Z', 'void', ['pointer', 'pointer']],
   splitterRemoveSortRuleAt: ['game', '?RemoveSortRuleAt@AFGBuildableSplitterSmart@@QEAAXH@Z', 'void', ['pointer', 'int']],
+  // Fusionneur prioritaire (13/11/2026) : priorite d'une entree designee par son connecteur. Le jeu regroupe les entrees
+  // par valeur et sert les groupes par valeur DECROISSANTE (tri de RebuildPriorityGroupInputIndices, lu dans Ghidra) :
+  // la plus grande valeur passe en premier.
+  mergerSetPriorityByConnection: ['game', '?SetPriorityByInputConnection@AFGBuildableMergerPriority@@QEAAXPEBVUFGFactoryConnectionComponent@@H@Z', 'void', ['pointer', 'pointer', 'int']],
+  mergerGetPriorityByConnection: ['game', '?GetPriorityByInputConnection@AFGBuildableMergerPriority@@QEBAHPEBVUFGFactoryConnectionComponent@@@Z', 'int', ['pointer', 'pointer']],
   // Descripteurs speciaux des regles : trop-plein, n'importe quel objet, aucun, objet sans autre regle
   overflowDescriptorClass: ['game', '?Z_Construct_UClass_UFGOverflowDescriptor_NoRegister@@YAPEAVUClass@@XZ', 'pointer', []],
   wildCardDescriptorClass: ['game', '?Z_Construct_UClass_UFGWildCardDescriptor_NoRegister@@YAPEAVUClass@@XZ', 'pointer', []],
@@ -269,6 +274,11 @@ const NATIVE_SPECS = {
   getConnectionDirection: ['game', '?GetDirection@UFGFactoryConnectionComponent@@QEBA?AW4EFactoryConnectionDirection@@XZ',
     'uint8', ['pointer']],
   isConnectionConnected: ['game', '?IsConnected@UFGFactoryConnectionComponent@@QEBA_NXZ', 'uint8', ['pointer']],
+  // Connecteur que l'hologramme de convoyeur accroche a l'arrivee (TrySnapToActor) : connecteur libre compatible le plus
+  // proche du point, ceux de l'acteur donne toujours candidats, les autres dans le rayon (diagnostic de belt)
+  findCompatibleOverlappingConnections: ['game',
+    '?FindCompatibleOverlappingConnections@UFGFactoryConnectionComponent@@SAPEAV1@PEAV1@AEBU?$TVector@N@Math@UE@@PEBVAActor@@M@Z',
+    'pointer', ['pointer', 'pointer', 'pointer', 'float']],
   // Recettes, lues dans le jeu (fonctions statiques Blueprint ; TArray rendus par valeur = pointeur cache en tete)
   recipeStaticClass: ['game', '?GetPrivateStaticClass@UFGRecipe@@CAPEAVUClass@@XZ', 'pointer', []],
   recipeIngredients: ['game',
@@ -384,6 +394,10 @@ const NATIVE_SPECS = {
   // jamais appele), donnee utilisateur. Ecrite au tick suivant du monde (tout de suite si le jeu est en pause) ; ignoree
   // si une sauvegarde est deja en cours ou si le nom est invalide (: / \ * < > @ ^ |)
   saveSessionSaveGame: ['game', '?SaveGame@UFGSaveSession@@QEAAXAEBVFString@@V?$TDelegate@$$A6AX_NAEBVFText@@PEAX@ZUFDefaultDelegateUserPolicy@@@@PEAX@Z', 'void', ['pointer', 'pointer', 'pointer', 'pointer']],
+  // Chargement complet d'une sauvegarde par son nom (commande d'administration du jeu) : lit l'en-tete
+  // (UFGSaveSystem::LoadSaveGameHeaderSync) puis Server_LoadGame -> UFGSaveSystem::LoadSaveFile avec le controleur du
+  // joueur, comme le menu (relance de la carte). Lu dans le code du jeu (Ghidra, 30/10/2026)
+  adminLoadGameByName: ['game', '?LoadGameByName@AFGAdminInterface@@QEAAXAEBVFString@@@Z', 'void', ['pointer', 'pointer']],
   // Nom d'une gare : FText::FromString (Core, statique : FText rendu par valeur = pointeur cache en premier) copie la
   // chaine ; SetStationName (identifiant de la gare) la passe au filtre de texte du jeu
   // (UFGBlueprintFunctionLibrary::FilterText) et applique le nom dans son rappel. Le destructeur de FText n'est pas

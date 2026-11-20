@@ -1,0 +1,83 @@
+{
+ "nom": "couloir-bande-m2",
+ "colonnes": [
+  {
+   "x": -91400,
+   "y": -275400,
+   "base": 6500,
+   "socle": -10
+  },
+  {
+   "x": -87700,
+   "y": -275400,
+   "base": 6500,
+   "socle": -10
+  },
+  {
+   "x": -86000,
+   "y": -275400,
+   "base": 6500,
+   "socle": -10
+  },
+  {
+   "x": -83000,
+   "y": -275400,
+   "base": 6500,
+   "socle": -10
+  },
+  {
+   "x": -80500,
+   "y": -275400,
+   "base": 6500,
+   "socle": -10
+  },
+  {
+   "x": -78000,
+   "y": -275400,
+   "base": 6500,
+   "socle": -10
+  }
+ ],
+ "lignes": [
+  {
+   "id": "poutres",
+   "etage": 11,
+   "de": "couloir:rep poutres m2.cote",
+   "entree": 0,
+   "sortie": 5,
+   "a": "pile:pile-couloir-pub-m2.json"
+  },
+  {
+   "id": "filactif-b-2",
+   "etage": 14,
+   "de": "pile:pile-couloir-tronc.json",
+   "entree": 0,
+   "sortie": 1,
+   "a": "pile:pile-couloir-u2c-m2.json"
+  },
+  {
+   "id": "beton-2",
+   "etage": 17,
+   "de": "pile:pile-couloir-tronc.json",
+   "entree": 0,
+   "sortie": 2,
+   "a": "pile:pile-couloir-puc-m2.json"
+  },
+  {
+   "id": "em-pu",
+   "etage": 18,
+   "de": "couloir:rep em-pu m2.cote",
+   "entree": 0,
+   "sortie": 5,
+   "a": "pile:pile-couloir-pub-m2.json"
+  },
+  {
+   "id": "dissipateurs",
+   "etage": 19,
+   "de": "couloir:rep dissipateurs m2.cote",
+   "entree": 0,
+   "sortie": 5,
+   "a": "pile:pile-couloir-pub-m2.json"
+  }
+ ]
+}

@@ -71,9 +71,12 @@ function geometry(du = 0) {
 }
 
 // o.du : decalage (voir geometry) ; o.prefix : prefixe des joints, rails et signaux (vide pour l'anneau 0, 'A' pour
-// l'anneau A : AU0..AU10, AUq1.., AsU5...)
+// l'anneau A : AU0..AU10, AUq1.., AsU5...) ; o.top : dernier etage desservi (2 par defaut, comme a la gare de triage ;
+// 1 = helices arretees a l'etage 1, sans aiguillage ni convergence d'etage : anneaux de la voie basse, 10/11/2026)
 function plan(o = {}) {
   const du = o.du || 0, p = o.prefix || '';
+  const top = Number(o.top || 2);
+  const quarts = QUARTS.slice(0, FLOOR[top]);
   const joints = {}, rails = [], signals = [];
   const sig = (id, type, r, end) => signals.push({ id, type, rail: r, end });
   // helice : joints k = 0..10, posee du bas vers le haut ; phi = angle dans le repere (u, v) ; s = +1 pose dans le sens
@@ -81,7 +84,7 @@ function plan(o = {}) {
   const helix = (key, c, phi0, s) => {
     let z = 0, phi = phi0;
     joints[key + 0] = [c.u + R * Math.cos(rad(phi)), c.v + R * Math.sin(rad(phi)), 0];
-    QUARTS.forEach(([g0, g1], k) => {
+    quarts.forEach(([g0, g1], k) => {
       const next = phi + s * 90;
       z += (LQ * (g0 + g1)) / 2;
       joints[key + (k + 1)] = [c.u + R * Math.cos(rad(next)), c.v + R * Math.sin(rad(next)), z];
@@ -92,12 +95,15 @@ function plan(o = {}) {
   helix(p + 'U', { u: UC + du, v: CV }, 180, 1); // depart au point est de U, cap sud
   helix(p + 'D', { u: DC + du, v: CV }, 0, -1); // arrivee au point ouest de D, cap nord (posee cap sud)
   // signaux de U : les trains montent dans le sens de la pose (sortie d'un rail par son bout 'to') ; la sortie de
-  // l'anneau du bas est sur la bretelle (plan de l'anneau)
-  sig(p + 'sU5', 'block', p + 'Uq5', 'to'); // entree de l'aiguillage de l'etage 1 (rampe Uq6, aiguillage U6, palier Uq7)
-  sig(p + 'sU7', 'block', p + 'Uq7', 'to'); // sortie de l'aiguillage, vers le haut
-  // signaux de D : les trains descendent ; sur l'helice, sortie d'un rail par son bout 'from'
-  sig(p + 'sD7', 'path', p + 'Dq8', 'from'); // entree de la convergence de l'etage 1 (palier Dq7)
-  sig(p + 'sD6', 'block', p + 'Dq7', 'from'); // sortie de la convergence, au point de convergence D6
+  // l'anneau du bas est sur la bretelle (plan de l'anneau). Helices arretees a l'etage 1 (top 1) : chacune est un seul
+  // bloc, de la bretelle du bas a celle du haut (signaux des anneaux)
+  if (top >= 2) {
+    sig(p + 'sU5', 'block', p + 'Uq5', 'to'); // entree de l'aiguillage de l'etage 1 (rampe Uq6, aiguillage U6, palier Uq7)
+    sig(p + 'sU7', 'block', p + 'Uq7', 'to'); // sortie de l'aiguillage, vers le haut
+    // signaux de D : les trains descendent ; sur l'helice, sortie d'un rail par son bout 'from'
+    sig(p + 'sD7', 'path', p + 'Dq8', 'from'); // entree de la convergence de l'etage 1 (palier Dq7)
+    sig(p + 'sD6', 'block', p + 'Dq7', 'from'); // sortie de la convergence, au point de convergence D6
+  }
   return { joints, rails, signals, signalsLeftHanded: true };
 }
 

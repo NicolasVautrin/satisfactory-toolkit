@@ -1,6 +1,8 @@
-// Double voie remise a 7 m d'axe en axe (standard du 26/10/2026), generalisation de canyon-7m.js : une voie de
-// reference reste en place (celle qui porte les aiguillages), l'autre est reposee a 7 m d'elle, chaque joint place a 7 m du
-// point le plus proche de la reference (courbes echantillonnees), du meme cote, caps et pentes inchanges. Les deux rails
+// Double voie remise a l'ecart standard d'axe en axe (7,5 m depuis le 28/10/2026 ; 7 m le 26/10, 6,5 m avant), nommee sans
+// valeur (utilisateur, 29/10/2026 : « renomme ce fichier on est plus a 7m » ; ex voie-7m.js), generalisation de
+// canyon-7m.js : une voie de reference reste en place (celle qui porte les aiguillages), l'autre est reposee a l'ecart
+// d'elle, chaque joint place a l'ecart du point le plus proche de la reference (courbes echantillonnees), du meme cote,
+// caps et pentes inchanges. Les deux rails
 // gardes aux bouts ne bougent pas : le premier rail neuf part du bout garde de depart, le dernier arrive sur celui
 // d'arrivee. Les signaux de la voie reposee sont reposes sur les joints neufs, du meme cote et dans le meme sens.
 // Ecart : le standard, 7,5 m (utilisateur, 28/10/2026 : « on passe le standard d'ecartement a 7.5 »), ou `gap` (cm) par
@@ -22,13 +24,13 @@
 // par railLink ne coupe pas les blocs) ; chaque rail suivant part du bout du rail neuf precedent ; le dernier arrive sur
 // le bout garde d'arrivee par l'arrivee forcee (connecteur a plat et au pas de 10 deg), ou railLink sinon.
 //
-// node voie-7m.js <chantier> plan            releve la voie (avant le demontage) ; etat voie-7m-<chantier>-state.json
-// node voie-7m.js <chantier> essai           pose chaque rail a blanc, de point libre a point libre
-// node voie-7m.js <chantier> demonte         signaux puis rails de la voie reposee (sauvegarder avant)
-// node voie-7m.js <chantier> pose [--jusqua n]   rails 0..n-1 (tous par defaut), reprise apres le dernier pose
-// node voie-7m.js <chantier> signaux         signaux reposes, coupure des blocs controlee
-// node voie-7m.js <chantier> etats           anciens chemins remplaces dans les etats (plans/*-state.json)
-// node voie-7m.js <chantier> verifie         ecart a la reference le long de la voie neuve, raccords
+// node double-voie.js <chantier> plan            releve la voie (avant le demontage) ; etat double-voie-<chantier>-state.json
+// node double-voie.js <chantier> essai           pose chaque rail a blanc, de point libre a point libre
+// node double-voie.js <chantier> demonte         signaux puis rails de la voie reposee (sauvegarder avant)
+// node double-voie.js <chantier> pose [--jusqua n]   rails 0..n-1 (tous par defaut), reprise apres le dernier pose
+// node double-voie.js <chantier> signaux         signaux reposes, coupure des blocs controlee
+// node double-voie.js <chantier> etats           anciens chemins remplaces dans les etats (plans/*-state.json)
+// node double-voie.js <chantier> verifie         ecart a la reference le long de la voie neuve, raccords
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -49,6 +51,27 @@ const CHANTIERS = {
       '2147272366', '2147272313', '2147272268', '2147272221', '2147272159', '2147272114', '2147272075', '2147272025',
       '2147271982', '2147271933', '2147271890', '2147271845', '2147271791', '2147271751', '2147271707', '2147271670',
       '2147271636', '2147230847', '2147230796', '2147230761', '2147230721', '2145613690'].map(T),
+  },
+  // n85v75 : la meme voie d'aller, reposee a 7 m par n85, remise a 7,5 m (deraillement du 01/11/2026 : N85 #1 sortant de
+  // l'anneau de l'etage 2 et N85 #3 y entrant, tetes cote a cote au depart des deux quarts de cercle, a 7 m ; utilisateur :
+  // « passe cette double voie a 7.5m », « toute la ligne »). Lot : les rails poses par n85, l'ancien rail garde 38 (6,5 ->
+  // 7 m) et le quart de cercle d'entree dans l'anneau ; bout garde d'arrivee : le cote sud de l'anneau, a l'aiguillage
+  // (109 910 ; -257 910), inchange. Le quart d'entree passe de 17,7 a 17,2 m de rayon (quartFin), au-dessus du minimum du
+  // jeu (17 m). Reference inchangee (retour, quart de sortie compris).
+  n85v75: {
+    keepStart: T('2147207704'), first: T('2144055906'), last: T('2145487419'), keepEnd: T('2144857585'), quartFin: true,
+    ref: ['2145487600', '2145487519', '2147272655', '2147272604', '2147272564', '2147272522', '2147272462', '2147272417',
+      '2147272366', '2147272313', '2147272268', '2147272221', '2147272159', '2147272114', '2147272075', '2147272025',
+      '2147271982', '2147271933', '2147271890', '2147271845', '2147271791', '2147271751', '2147271707', '2147271670',
+      '2147271636', '2147230847', '2147230796', '2147230761', '2147230721', '2145613690'].map(T),
+  },
+  // n85v75debut : entree de la double voie, ou l'aller sortant en biais de la boucle de N85 E78 rejoignait le retour a
+  // 6,5 m (bout garde de depart de n85 et de n85v75 ; utilisateur, 01/11/2026 : « a oui il faut corriger ca ») : le rail
+  // en biais et le premier rail neuf de n85v75, joint commun a 7,5 m. Joueur a moins de 140 m (signal de bloc sur le
+  // joint de depart : un joint fait par railLink ne couperait pas les blocs).
+  n85v75debut: {
+    keepStart: T('2147207748'), first: T('2147207704'), last: T('2143434739'), keepEnd: T('2143433152'),
+    ref: ['2145613662', '2145613690', '2147230721', '2147230761'].map(T),
   },
   // canyon75 : voie sud du canyon (hub0 -> gare des mines), deja reposee a 7 m le 27/10/2026 (canyon-7m.js), remise a
   // 7,5 m (utilisateur, 28/10/2026 : « ok passe la voie du canyon a un ecartement de 7.5 », apres un deraillement a la
@@ -75,13 +98,57 @@ const CHANTIERS = {
     keepEnd: T('2145425417'),   // quart de cercle de l'ecartement est (7 -> 28 m), garde (signal a son entree)
     // reference : voie sud, de la jonction au debut de l'ecartement est
     ref: ['2145470698', '2144630059', '2144728801', '2144728889', '2144728985', '2144729070', '2144729143', '2144729215',
-      '2144729300', '2144729374', '2144729438', '2144729502', '2144730447', '2144362523', '2145425467'].map(T),
+      '2144729300', '2144729374', '2144729438', '2144729502', '2144730447', '2144362523', '2140647407'].map(T),
+    // dernier rail de la reference repose le 30/10/2026 (pincement-o76.js : 2145425467 -> 2140647407)
+  },
+  // Carrefour a anneau des gares N211 (deraillements du 29/10/2026 : N279 E331 -> N211 O96 au depart est, a 7 m ; N248
+  // E258 -> N211 O119 #2 au depart nord, a 6,5 m ; utilisateur : « ok refait moi ca »). Trois departs, chacun deux quarts
+  // de cercle (aiguillages de l'anneau) qui se rejoignent en double voie. Un quart de cercle n'est raccorde qu'au rail de
+  // tete de son aiguillage : il fait partie de la voie reposee, le rail de tete est le bout garde.
+  //  - carrefourOuest : voie sud, de l'anneau du carrefour (aiguillage -92 000 ; -209 700) a l'anneau des gares (aiguillage
+  //    -103 700 ; -209 700) ; reference : voie nord, quarts de cercle compris.
+  carrefourOuest: {
+    keepStart: T('2147166280'), first: T('2145471351'), last: T('2145468938'), keepEnd: T('2147154500'),
+    ref: ['2145471512', '2145471434', '2147153810', '2145468683', '2145468771'].map(T),
+  },
+  //  - carrefourEst : quart de cercle sud (garde par o76, a 7 m a son bout) et les deux premiers rails reposes par o76
+  //    jusqu'a sa ligne droite (deja a 7,5 m) ; reference : quart de cercle nord et voie sud de o76.
+  carrefourEst: {
+    keepStart: T('2147166776'), first: T('2145470905'), last: T('2142708119'), keepEnd: T('2142708073'),
+    ref: ['2145470780', '2145470698', '2144630059', '2144728801'].map(T),
+  },
+  //  - carrefourNord : voie ouest (exterieure au virage vers le nord-est), du quart de cercle du carrefour (aiguillage
+  //    -88 300 ; -203 600) a l'entree de la boucle de la gare du plateau (-45 200 ; -145 300 ; 98 m), environ 700 m en
+  //    montee ; reference : voie est (interieure, rayon garde).
+  carrefourNord: {
+    keepStart: T('2147166548'), first: T('2145470115'), last: T('2147043767'), keepEnd: T('2147043725'),
+    ref: ['2145470291', '2145470204', '2147045032', '2147044993', '2147044965', '2147044931', '2147044891', '2147044852',
+      '2147044810', '2147044766', '2147044718', '2147044671', '2147044621', '2147044576', '2147044526', '2147044485'].map(T),
+  },
+  //  - boucleNord : base de la boucle de la gare du plateau, ou les deux cotes tournent ensemble a 6,5 m (montee et descente
+  //    s'y croisent en courbe) : cote retour (ouest / nord), du dernier rail neuf de carrefourNord jusqu'au rail ou les deux
+  //    cotes sont a 14 m ; reference : cote gare (est), jusqu'a sa ligne droite (x -39 200).
+  boucleNord: {
+    keepStart: T('2141691602'), first: T('2147043725'), last: T('2146998095'), keepEnd: T('2146998140'),
+    ref: ['2147044485', '2147044442', '2147044413', '2147044366', '2147044328', '2145612883'].map(T),
+  },
+  // Reprises, joueur a moins de 140 m (utilisateur : « oui teleporte moi ») : le joint entre carrefourNord et boucleNord
+  // etait reste a 6,5 m (bout garde de l'un = bout de depart de l'autre : un chantier ne deplace pas ses bouts gardes) ;
+  // le signal d'arrivee de boucleNord, pose sur un joint fait de loin (railLink), ne coupait pas les blocs (validation 3).
+  // Lecon : deux chantiers qui se suivent se font en un seul, ou le joint commun est repris apres.
+  jointBoucle: {
+    keepStart: T('2141691660'), first: T('2141691602'), last: T('2141691086'), keepEnd: T('2141691037'),
+    ref: ['2147044576', '2147044526', '2147044485', '2147044442'].map(T),
+  },
+  finBoucle: {
+    keepStart: T('2141690897'), first: T('2141690858'), last: T('2141690858'), keepEnd: T('2146998140'),
+    ref: ['2147044366', '2147044328', '2145612883'].map(T),
   },
 };
 const NAME = argv[0], C = CHANTIERS[NAME];
 const GAP = (C && C.gap) || 750;
 const RECIPE = 'Recipe_RailroadTrack_C';
-const FILE = path.join(__dirname, 'voie-7m-' + NAME + '-state.json');
+const FILE = path.join(__dirname, 'double-voie-' + NAME + '-state.json');
 const st = C && fs.existsSync(FILE) ? JSON.parse(fs.readFileSync(FILE, 'utf8')) : {};
 for (const k of ['demontes', 'poses']) st[k] = st[k] || [];
 st.signaux = st.signaux || {};
@@ -91,7 +158,7 @@ const yawOf = (n) => (Math.atan2(n.y, n.x) * 180) / Math.PI;
 const gradeOf = (n) => n.z / Math.hypot(n.x, n.y);
 const neg = (n) => ({ x: -n.x, y: -n.y, z: -n.z });
 const trackOf = (conn) => String(conn).split('.').slice(0, -1).join('.');
-const needPlan = () => { if (!st.plan) throw new Error('pas de plan : node voie-7m.js ' + NAME + ' plan'); return st.plan; };
+const needPlan = () => { if (!st.plan) throw new Error('pas de plan : node double-voie.js ' + NAME + ' plan'); return st.plan; };
 const connOf = async (c) => (await call('rails', c.path)).connections.find((x) => x.name === c.name);
 // Arrivee en point libre : cap impose s'il tombe sur le pas de 10 deg du jeu, sinon direction libre (auto). Ligne de N85
 // (27/10/2026) : en auto, les S pres de la crete deviaient de 8 a 20 deg a chaque rail (ecart 5,3 .. 9,3 m)
@@ -167,6 +234,19 @@ const PH = {
       const to = { x: Math.round((b.q.x + u.x * GAP) * 10) / 10, y: Math.round((b.q.y + u.y * GAP) * 10) / 10, z: p.z };
       return { old: r.path, length: r.length, to, yaw: yawOf(r.exit.normal), grade: gradeOf(r.exit.normal), ecart: b.d, shift: Math.hypot(to.x - p.x, to.y - p.y) };
     });
+    // quartFin : le dernier rail est un quart de cercle exact jusqu'au bout garde (aiguillage d'anneau fixe) ; son depart
+    // garde l'ecart (coordonnee laterale de la direction d'arrivee) et glisse le long de la voie : R = (E - depart) . d1,
+    // depart = E - R (d0 + d1)
+    if (C.quartFin) {
+      const P = rails[rails.length - 2], L = rails[rails.length - 1], E = S[S.length - 1].exit.location;
+      const d0 = { x: Math.cos(P.yaw * Math.PI / 180), y: Math.sin(P.yaw * Math.PI / 180) };
+      const d1 = { x: Math.cos(L.yaw * Math.PI / 180), y: Math.sin(L.yaw * Math.PI / 180) };
+      const R = (E.x - P.to.x) * d1.x + (E.y - P.to.y) * d1.y;
+      P.to.x = Math.round((E.x - R * (d0.x + d1.x)) * 10) / 10;
+      P.to.y = Math.round((E.y - R * (d0.y + d1.y)) * 10) / 10;
+      L.quart = R;
+      console.log('quart de cercle final : rayon ' + (R / 100).toFixed(2) + ' m, depart en ' + (P.to.x / 100).toFixed(1) + ' ; ' + (P.to.y / 100).toFixed(1));
+    }
     // Signaux poses sur un joint de la voie reposee : connecteur garde (rail du lot -> bout du rail neuf, sinon inchange)
     const signals = [], seen = new Set();
     for (const r of S) for (const c of [r.entry, r.exit]) for (const f of ['facingSignal', 'trailingSignal']) {
@@ -308,5 +388,5 @@ const PH = {
 };
 
 const phase = argv[1];
-if (!C || !PH[phase]) { console.error('usage : node voie-7m.js <' + Object.keys(CHANTIERS).join('|') + '> <' + Object.keys(PH).join('|') + '> [--jusqua n]'); process.exit(2); }
+if (!C || !PH[phase]) { console.error('usage : node double-voie.js <' + Object.keys(CHANTIERS).join('|') + '> <' + Object.keys(PH).join('|') + '> [--jusqua n]'); process.exit(2); }
 PH[phase]().catch((e) => { console.error('ECHEC :', e.message); process.exitCode = 1; });

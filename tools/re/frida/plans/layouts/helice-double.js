@@ -1,5 +1,5 @@
 // Helice ferroviaire a double voie (« ascenseur ferroviaire », demande de l'utilisateur du 21/10/2026 : « pente
-// maximale, rayon minimum ») : deux voies concentriques ecartees de 6,5 m (a 6 m le jeu fusionne leurs blocs) montent
+// maximale, rayon minimum ») : deux voies concentriques ecartees de 7,5 m (a 6 m le jeu fusionne leurs blocs) montent
 // ensemble, a la meme altitude a chaque angle. La voie interieure, au rayon minimum, porte la pente maximale ; la voie
 // exterieure, plus longue, monte du meme denivele avec une pente plus douce. Un quart de tour de raccord en bas et en
 // haut fait passer la pente de 0 au maximum : les quatre bouts sont de niveau, libres, a raccorder au reseau.
@@ -14,7 +14,9 @@
 // (multiple de 0,25) ; --sens : sens de rotation en montant, vu du dessus, nord en haut (horaire = cap croissant).
 'use strict';
 
-const GAP = 6.5;
+// ecart des deux voies : le standard, 7,5 m depuis le 28/10/2026 (« on passe le standard d'ecartement a 7.5 ») ; la
+// premiere helice posee avec ce plan (6,5 m, 21/10/2026) a ete demontee
+const GAP = 7.5;
 
 module.exports = (o = {}) => {
   const rIn = Number(o.rayon || 15);

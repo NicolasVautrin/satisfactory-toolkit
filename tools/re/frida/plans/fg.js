@@ -13,20 +13,23 @@
 //   call <fonction> [arg...]          appel brut d'une fonction de l'agent ; arg = JSON, <point> ou <acteur>
 //   player                            joueur (position, regard)
 //   selection                         ce que cible le pistolet du joueur en mode demontage : acteur sous le viseur,
-//                                     acteur selectionne, selection multiple (UFGBuildGunStateDismantle)
+//                                     acteur selectionne, selection multiple (UFGBuildGunStateDismantle), et les
+//                                     etiquettes des deux (fonction de la piece : plan:, ligne:, role:)
 //   teleport <point> [cap]            deplace le joueur
 //   goto <x,y[,z]> [m]                « amene-moi en ... » : pose le joueur a 3 m du poteau electrique raccorde le plus
 //                                     proche du point (1 km au plus), a sa hauteur (il vole et a besoin du courant) ;
 //                                     m : coordonnees en metres (-1621,-1489 m) ; le depart est garde pour `retour` ;
 //                                     --dry : poteau choisi, sans deplacer le joueur
 //   retour                            ramene le joueur a son depart du dernier goto
-//   scan <classe> [--near <point|acteur>] [--radius <m>] [--limit <n>]
+//   scan <classe> [--near <point|acteur>] [--radius <m>] [--limit <n>] [--tag <etiquette|prefixe*>]
 //   pose <acteur...>                  position et rotation
 //   bounds <acteur...>                boite englobante dans le repere de l'acteur (min, max) et sa pose ; ex. plan d'eau
 //   markers [motif]                   balises de la carte du jeu (nom, position, icone), filtrees par nom
 //   markers-remove <motif>            supprime les balises dont le nom correspond (ex. "^(HD|MS)$")
 //   markers-add <nom> <point> [icone] pose une balise sur la carte (icone : numero du jeu, 350 par defaut)
 //   save [etiquette]                  sauvegarde nommee agent_<jjmmaa>_<hhmmss>[_<etiquette>] ; attend le fichier .sav
+//   load <nom>                        charge une sauvegarde (nom sans .sav), comme le menu : commande d'administration du jeu,
+//                                     a lancer pendant le jeu (menu ferme) ; attend le nouveau monde. Relancer l'hote ensuite
 //   dump <acteur> [champ...]          proprietes (reflexion du jeu), --depth pour les objets imbriques
 //   fields <classe|structure> [motif] liste des proprietes (nom, type, offset)
 //   rails <rail...>                   connecteurs d'un rail : position, normale, raccords, signaux
@@ -184,7 +187,7 @@ const COMMANDS = {
     const machine = argv.indexOf('--machine') >= 0 || !!recipe;
     if (argv.indexOf('--machine') >= 0) argv.splice(argv.indexOf('--machine'), 1);
     const center = !near ? null : isPoint(near) ? await point(near) : (await call('pose', await actor(near))).location;
-    const r = await call('scan', cls, center, Number(opt('radius', '0')) * 100, Number(opt('limit', '50')), { machine });
+    const r = await call('scan', cls, center, Number(opt('radius', '0')) * 100, Number(opt('limit', '50')), { machine, tag: opt('tag') || undefined });
     if (recipe) {
       const re = new RegExp(recipe, 'i');
       r.items = r.items.filter((it) => it.machine && re.test(it.machine.recipe || ''));
@@ -360,7 +363,10 @@ const COMMANDS = {
     const g = await call('dump', gun.path, 1, 1, ['mCurrentState', 'mCurrentStateEnum']);
     const state = gun.path + '.' + gun.path.split('.').pop() + '_DismantleState';
     const d = await call('dump', state, 1, 200, ['mCurrentlyAimedAtActor', 'mCurrentlySelectedActor', 'mPendingDismantleActors']);
-    return { modeDemontage: g.mCurrentState === state, vise: d.mCurrentlyAimedAtActor, selectionne: d.mCurrentlySelectedActor, multiple: d.mPendingDismantleActors };
+    // etiquettes (fonction de la piece : plan, ligne, role ; posees a la construction) de l'acteur vise et du selectionne
+    const tagsOf = async (p) => { try { return p && p !== 'None' ? (await call('tags', String(p))).tags : undefined; } catch (e) { return undefined; } };
+    return { modeDemontage: g.mCurrentState === state, vise: d.mCurrentlyAimedAtActor, etiquettesVise: await tagsOf(d.mCurrentlyAimedAtActor),
+      selectionne: d.mCurrentlySelectedActor, etiquettesSelection: await tagsOf(d.mCurrentlySelectedActor), multiple: d.mPendingDismantleActors };
   },
   async signals(...names) {
     return each(names, async (n) => Object.assign({ signal: n },
@@ -371,6 +377,17 @@ const COMMANDS = {
     const set = mode === 'load' ? true : mode === 'unload' ? false : null;
     const names = set === null ? args : args.slice(0, -1);
     return each(names, async (n) => call('platformLoadMode', await actor(n), set));
+  },
+  async load(name) {
+    if (!name) throw new Error('load <nom de sauvegarde, sans .sav>');
+    const avant = (await call('scan', 'BP_GameMode_C', null, 0, 1, {})).items.map((i) => i.path)[0];
+    const r = await call('loadGame', name.replace(/\.sav$/, ''));
+    // l'agent ne repond plus pendant l'ecran de chargement ; nouveau monde = nouveau mode de jeu
+    for (let t = 0; t < 600; t += 5) {
+      await new Promise((res) => setTimeout(res, 5000));
+      try { const gm = (await call('scan', 'BP_GameMode_C', null, 0, 1, {})).items.map((i) => i.path)[0]; if (gm && gm !== avant) return Object.assign(r, { charge: true, apres: t + 5 + ' s', note: 'relancer l\'hote avant toute autre commande' }); } catch (e) { /* chargement en cours */ }
+    }
+    return Object.assign(r, { charge: false, note: 'pas de nouveau monde apres 10 min' });
   },
   async tags(name, ...list) {
     const path = await actor(name);
@@ -408,8 +425,12 @@ const COMMANDS = {
     const after = (await call('dump', path, 1, 1, ['mStationName'])).mStationName;
     return { gare: path, avant: current, nom: after, conforme: after === wanted };
   },
+  // reseau d'abord (ascenseurs, convoyeurs, tuyaux, hypertubes, cables) : demontee apres le batiment ou elle est accrochee,
+  // une piece de reseau est reconstruite par le jeu, orpheline (voir client.js)
   async dismantle(...names) {
-    return each(names, async (n) => call('dismantle', await actor(n), true));
+    const RESEAU = [/ConveyorLift/, /ConveyorBelt/, /Pipeline(MK2)?(_NoIndicator)?_C_/, /PipeHyper_C_/, /PowerLine_C_/];
+    const rang = (n) => { const i = RESEAU.findIndex((re) => re.test(n)); return i < 0 ? RESEAU.length : i; };
+    return each([...names].sort((a, b) => rang(a) - rang(b)), async (n) => call('dismantle', await actor(n), true));
   },
 };
 

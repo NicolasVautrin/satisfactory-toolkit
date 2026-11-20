@@ -42,6 +42,7 @@ Lingots d'acier compacté (27/10/2026) : 200 fonderies en 2 rangées de 10 piles
 - **Fonderie à deux entrées** (`Build_FoundryMk1_C`) : elle se construit avec `Recipe_SmelterMk1_C` (`rules.js` `BUILD_RECIPE`). Entrées 8 m derrière le centre, sortie 8 m devant : les arrivées passent à 28 m derrière l'axe et le collecteur à 20 m devant.
 - **Rangées face à face** : collecteurs au milieu, axes à 24 m du milieu ; poteaux à 17 et 21 m devant l'axe, comme au module alu.
 - **Déplacer une pile** : `pile.js` garde la plateforme dans son état (`<nom>-pile-state.json`, clé `plateforme`) et la préfère à la configuration. Il faut supprimer l'état, une fois les pièces démontées, même s'il ne vient que d'un essai à blanc.
+- **`pile.js demonte` ne force pas** : les pièces posées lors d'une autre session de l'agent sont refusées (« refuse »), l'outil l'écrit et passe à la suivante, puis la pose suivante croit la pile encore là (pile de tôles de l'acide nitrique de l'ouest, 01/11/2026 : arrivée et descente déjà retirées, pile restée debout). Démonter en forçant (`dismantle <pièce> true`) chaque pièce de l'état, puis vider l'état et sa `plateforme` (ligne précédente) avant de reposer.
 - **Démontage groupé** (`dismantleMany`) : les 123 ascenseurs d'une rangée ont survécu au premier passage, pourtant comptés comme démontés. Relire l'emprise après coup et repasser.
 
 ## Module de raffineries sur l'eau : `plans/module-alu.js`

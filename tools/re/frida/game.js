@@ -189,8 +189,10 @@ function sweepBox(ctx, start, end, half, yaw, pitch) {
 
 // Ce qu'un rayon a touche : batiment (acteur Build_*, pieces legeres), vegetation (le jeu la degage a la construction)
 // ou nature (relief, rochers)
+// Les trains comptent comme des batiments (traverses) : le 10/11/2026, un rail de l'etage 1 (XS4 de la voie basse) a ete
+// refuse (FGCDInvalidAimLocation) parce que la visee s'etait arretee sur une locomotive qui passait 25 m plus bas
 function hitKind(name) {
-  if (/\.Build_\w+_C_\d+|Lightweight/i.test(name)) return 'batiment';
+  if (/\.Build_\w+_C_\d+|Lightweight|\.BP_(Locomotive|FreightWagon)\w*_C_\d+/i.test(name)) return 'batiment';
   if (/Foliage/i.test(name)) return 'vegetation';
   return 'nature';
 }
@@ -698,11 +700,15 @@ function factoryConnections(actor) {
     const normal = zeroAlloc(24, 8);
     native('getConnectorLocation')(comp, loc.ptr, 0);
     native('getConnectorNormal')(comp, normal.ptr);
+    // connecteur d'en face (UFGFactoryConnectionComponent::mConnectedComponent, lu par reflexion)
+    let to = null;
+    try { to = pathOrNull(comp.add(propertyOffset(native('getObjectClass')(comp), 'mConnectedComponent')).readPointer()); } catch (e) { to = null; }
     return {
       comp,
       name: splitFullName(comp).path.split('.').pop(),
       direction: CONNECTION_DIRECTION[native('getConnectionDirection')(comp)] || 'inconnue',
       connected: native('isConnectionConnected')(comp) !== 0,
+      to,
       location: readVec(loc.ptr),
       normal: readVec(normal.ptr),
     };
@@ -727,11 +733,16 @@ function pipeConnections(actor) {
     const cls = native('getObjectClass')(comp);
     const type = comp.add(propertyOffset(cls, 'mPipeConnectionType')).readU8();
     const linked = comp.add(propertyOffset(cls, 'mConnectedComponent')).readPointer();
+    // reseau de fluide du raccord (UFGPipeConnectionComponent::mPipeNetworkID, absent de la classe de base)
+    let network = null;
+    try { network = comp.add(propertyOffset(cls, 'mPipeNetworkID')).readS32(); } catch (e) { network = null; }
     return {
       comp,
       name: splitFullName(comp).path.split('.').pop(),
       direction: PIPE_CONNECTION_TYPE[type] || 'tuyau',
       connected: isUObject(linked),
+      to: pathOrNull(linked),
+      network,
       location: readVec(loc.ptr),
       normal: readVec(fwd.ptr),
     };
@@ -768,6 +779,15 @@ function distance(a, b) {
   return Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2);
 }
 
+// Degagement d'un connecteur (UFGFactoryConnectionComponent::mConnectorClearance, lu par reflexion) : le jeu mesure la
+// distance au point situe a cette distance devant le connecteur, le long de sa normale. null si illisible.
+function connectorClearance(comp) {
+  try {
+    const v = comp.add(propertyOffset(native('getObjectClass')(comp), 'mConnectorClearance')).readFloat();
+    return Number.isFinite(v) ? v : null;
+  } catch (e) { return null; }
+}
+
 const BELT_MAX_CLICKS = 4;
 
 // Convoyeur pose comme le pistolet : visee du connecteur de depart (accroche), clic, puis visee de l'arrivee
@@ -782,11 +802,28 @@ function beltOnGameThread(ctx, recipePath, fromPath, fromName, to, opts) {
     if (to.path !== undefined) {
       const conn = requireConnection(to.path, to.name);
       endConn = conn;
+      const l = conn.location, n = conn.normal;
+      // Rayon du point fabrique aligne sur le connecteur, de l'exterieur vers l'interieur, comme au depart : un ascenseur
+      // prend la hauteur de son haut la ou le rayon croise son axe (a 3 m dans l'axe du connecteur) ; avec le rayon
+      // vertical de pointAim, il restait a 4 m (son minimum), raccorde a une entree 32 m plus haut (17/11/2026)
+      const fabricated = () => {
+        const t = actorHit(ctx, requireActor(to.path), { x: l.x - n.x * 20, y: l.y - n.y * 20, z: l.z });
+        writeVector(t.hit.ptr.add(hitLayout.traceStart), { x: l.x + n.x * 100, y: l.y + n.y * 100, z: l.z });
+        writeVector(t.hit.ptr.add(hitLayout.traceStart + 0x18), { x: l.x - n.x * 100, y: l.y - n.y * 100, z: l.z });
+        return t;
+      };
+      // Rayon bloque des son depart (30 uu devant le connecteur) : il a touche autre chose que la piece visee, le jeu
+      // (FindCompatibleOverlappingConnections, sur l'acteur touche) n'y trouve pas le connecteur et laisse le bout libre,
+      // pose au point touche et releve d'un poteau de 1 m -> FGCDConveyorTooSteep (convoyeurs de 1 a 2 m entre deux
+      // repartiteurs, 17/11/2026, spline relevee par opts.debugSpline). Point touche fabrique sur la piece visee, au
+      // connecteur. opts.fabricatedEnd : toujours.
+      if (opts && opts.fabricatedEnd) return fabricated();
       try {
-        return aimAtConnector(ctx, conn);
+        const t = aimAtConnector(ctx, conn);
+        if (t.location && distance(t.location, { x: l.x + n.x * 30, y: l.y + n.y * 30, z: l.z + n.z * 30 }) < 10) return fabricated();
+        return t;
       } catch (e) {
-        const l = conn.location, n = conn.normal;
-        return actorHit(ctx, requireActor(to.path), { x: l.x - n.x * 20, y: l.y - n.y * 20, z: l.z });
+        return fabricated();
       }
     }
     // opts.endOnActor : point touche fabrique sur ce batiment au point `to` (support de tuyau), sans imposer de
@@ -848,7 +885,52 @@ function beltOnGameThread(ctx, recipePath, fromPath, fromName, to, opts) {
     }
     // opts.startScroll : rotation de la molette au depart (ascenseur accroche au bout d'un convoyeur : 180 le retourne)
     if (opts && opts.startScroll != null) writeFields(holo, { mScrollRotation: Math.round(opts.startScroll) });
-    update.fn(holo, startAim.hit.ptr);
+    // Au depart, TrySnapToActor prend le connecteur libre le plus proche du point touche, mesure au point situe a
+    // mConnectorClearance (1 m) devant chaque connecteur. Face a un repartiteur a moins de 2 m, c'est l'entree d'en face
+    // qui l'emporte : le jeu s'y accroche et oriente les connecteurs de l'hologramme a partir d'elle
+    // (SetupSnappedConnectionDirections). Inscrire ensuite le bon connecteur ne retourne pas ce sens : a l'arrivee le jeu
+    // cherche une sortie au lieu d'une entree, n'accroche rien, et le bout libre releve d'un poteau donne
+    // FGCDConveyorTooSteep (17/11/2026, sens lu par le diagnostic d'opts.debugSpline). Visees essayees dans l'ordre,
+    // gardee la premiere que le jeu accroche au connecteur de depart : la visee habituelle, 10 cm au-dela du point de
+    // degagement du depart, puis 3,02 m au-dessus et au-dessous du connecteur (seuls restent candidats les connecteurs de
+    // la piece de depart, ceux d'autres acteurs a la meme hauteur sont hors des 3 m). A defaut (aucune collision loin du
+    // joueur : le jeu ne trouve rien), visee habituelle, et le connecteur est inscrit par nous comme avant.
+    // Ascenseurs : chemin d'avant (une visee, aucune remise a zero de l'accroche, aucune mise a jour de plus). Avec les
+    // visees multiples, l'ascenseur de 32 m entre deux etages se posait a 4 m de haut, raccorde a 28 m de son bout
+    // (17/11/2026) ; le probleme des visees ne touche que les convoyeurs entre connecteurs proches.
+    const isLift = /ConveyorLift/.test(recipePath);
+    let startAimTry = null;
+    let startFirstSnap;
+    if (isLift) update.fn(holo, startAim.hit.ptr);
+    else {
+      const l = start.location, n = start.normal;
+      const c = connectorClearance(start.comp);
+      const k = (c !== null && c > 0 ? c : 100) + 10;
+      const along = (p) => {
+        const t = actorHit(ctx, requireActor(fromPath), p);
+        writeVector(t.hit.ptr.add(hitLayout.traceStart), { x: p.x + n.x * 100, y: p.y + n.y * 100, z: p.z });
+        writeVector(t.hit.ptr.add(hitLayout.traceStart + 0x18), { x: p.x - n.x * 100, y: p.y - n.y * 100, z: p.z });
+        return t;
+      };
+      const tries = [
+        () => startAim,
+        () => along({ x: l.x + n.x * k, y: l.y + n.y * k, z: l.z + n.z * k }),
+        () => along({ x: l.x, y: l.y, z: l.z + 302 }),
+        () => along({ x: l.x, y: l.y, z: l.z - 302 }),
+      ];
+      for (let i = 0; i < tries.length && startAimTry === null; i++) {
+        let t;
+        try { t = tries[i](); } catch (e) { continue; }
+        snapSlots.writePointer(ptr(0));
+        update.fn(holo, t.hit.ptr);
+        const got = snapSlots.readPointer();
+        // Connecteur retenu par le jeu a la premiere visee, pour le diagnostic
+        if (i === 0) startFirstSnap = isUObject(got) ? splitFullName(got).path.split('.').slice(-2).join('.') : null;
+        if (got.equals(start.comp)) { startAim = t; startAimTry = i + 1; }
+      }
+      if (startAimTry !== null && startAimTry !== 1) fabricated = true;
+      if (startAimTry === null) update.fn(holo, startAim.hit.ptr);
+    }
     // ConfigureComponents raccorde le troncon construit aux connecteurs de mSnappedConnectionComponents, avant qu'il
     // n'entre dans une chaine de convoyeurs. Or au bout d'un troncon pose sur un poteau, FindOverlappingConnections
     // retient souvent le point d'accroche du poteau (SnapOnly0), qui ne se raccorde pas ; loin du joueur il ne trouve
@@ -861,7 +943,55 @@ function beltOnGameThread(ctx, recipePath, fromPath, fromName, to, opts) {
     // Arrivee : visee, validation, clic... jusqu'a la fin du placement. opts.endScroll : rotation de la molette pour
     // l'arrivee (ascenseur : 180 tourne la sortie du bas a l'oppose de celle du haut)
     if (opts && opts.endScroll != null) writeFields(holo, { mScrollRotation: Math.round(opts.endScroll) });
-    const aim = endAim(actorPose(holo).location);
+    let aim = endAim(actorPose(holo).location);
+    // Arrivee sur un connecteur : AFGConveyorBeltHologram::TrySnapToActor (etape de l'arrivee) prend
+    // FindCompatibleOverlappingConnections, soit le connecteur libre de sens compatible le plus proche du point touche,
+    // mesure comme au depart (ceux de l'acteur touche toujours candidats, les autres a moins de 3 m). S'il retombe sur le
+    // connecteur de depart, ou n'en trouve aucun, le bout reste libre (pose au point touche, releve d'un poteau). Memes
+    // visees de secours qu'au depart, gardee la premiere que le jeu accroche bien au connecteur vise : la visee habituelle,
+    // 10 cm au-dela du point de degagement de l'arrivee, puis 3,02 m au-dessus et au-dessous du connecteur.
+    // opts.debugSpline : res.endDiag dit, pour chaque visee, ce que le jeu trouve et le sens du bout de l'hologramme.
+    let endAimTry = null;
+    const endDiag = [];
+    if (endConn !== null && !isLift) {
+      const l = endConn.location, n = endConn.normal;
+      const c = connectorClearance(endConn.comp);
+      const k = (c !== null && c > 0 ? c : 100) + 10;
+      const target = requireActor(to.path);
+      const tries = [
+        () => aim,
+        () => actorHit(ctx, target, { x: l.x + n.x * k, y: l.y + n.y * k, z: l.z + n.z * k }),
+        () => actorHit(ctx, target, { x: l.x, y: l.y, z: l.z + 302 }),
+        () => actorHit(ctx, target, { x: l.x, y: l.y, z: l.z - 302 }),
+      ];
+      for (let i = 0; i < tries.length && endAimTry === null; i++) {
+        let t;
+        try { t = tries[i](); } catch (e) { continue; }
+        snapSlots.writePointer(start.comp);
+        snapSlots.add(8).writePointer(ptr(0));
+        update.fn(holo, t.hit.ptr);
+        const got = snapSlots.add(8).readPointer();
+        if (opts && opts.debugSpline) {
+          // Ce que le jeu trouve au point touche, appele nous-memes avec le connecteur d'arrivee de l'hologramme
+          const short = (c) => (isUObject(c) ? splitFullName(c).path.split('.').slice(-2).join('.') : null);
+          const d = { aim: i + 1, at: r0(t.location), snapped1: short(got) };
+          try {
+            const conns = holo.add(propertyOffset(native('getObjectClass')(holo), 'mConnectionComponents'));
+            const c1 = conns.add(8).readPointer();
+            const v = zeroAlloc(24, 8);
+            writeVector(v.ptr, t.location);
+            const found = native('findCompatibleOverlappingConnections')(c1, v.ptr, target, 300);
+            d.holoEnd = CONNECTION_DIRECTION[native('getConnectionDirection')(c1)];
+            d.found = short(found);
+            if (isUObject(found)) d.foundClearance = connectorClearance(found);
+          } catch (e) { d.error = e.message; }
+          d.endClearance = connectorClearance(endConn.comp);
+          d.startClearance = connectorClearance(start.comp);
+          endDiag.push(d);
+        }
+        if (got.equals(endConn.comp)) { aim = t; endAimTry = i + 1; }
+      }
+    }
     for (let clicks = 1; clicks <= BELT_MAX_CLICKS; clicks++) {
       update.fn(holo, aim.hit.ptr);
       snapSlots.writePointer(start.comp);
@@ -875,7 +1005,30 @@ function beltOnGameThread(ctx, recipePath, fromPath, fromName, to, opts) {
           const c = snapSlots.add(o).readPointer();
           return isUObject(c) ? splitFullName(c).path.split('.').slice(-2).join('.') : null;
         });
-        return { mode: 'aim', from: fromName, to: to.path !== undefined ? to.name : r0(aim.location), clicks: clicks + 1, snapped: snappedNames, fabricatedStart: fabricated };
+        const res = { mode: 'aim', from: fromName, to: to.path !== undefined ? to.name : r0(aim.location), clicks: clicks + 1, snapped: snappedNames, fabricatedStart: fabricated };
+        // Visee d'arrivee retenue (1 a 4, voir plus haut) ; null : le jeu n'a accroche le connecteur vise sur aucune
+        // Visee de depart retenue (1 a 4) ; null : aucune, connecteur inscrit par nous. Si ce n'est pas la premiere,
+        // startFirstSnap dit ce que le jeu avait accroche a la premiere
+        if (!isLift) {
+          res.startAim = startAimTry;
+          if (startAimTry !== 1) res.startFirstSnap = startFirstSnap;
+          if (endConn !== null) res.endAim = endAimTry;
+        }
+        if (endDiag.length) res.endDiag = endDiag;
+        // opts.debugSpline : points de la spline calculee par l'hologramme (mSplineData, monde = position de l'hologramme +
+        // point local, sans rotation : le jeu remet l'hologramme a rotation nulle en s'accrochant), pour comprendre un refus
+        if (opts && opts.debugSpline) try {
+          const arr = holo.add(propertyOffset(native('getObjectClass')(holo), 'mSplineData'));
+          const data = arr.readPointer(), num = arr.add(8).readS32();
+          const o = actorPose(holo).location;
+          res.spline = [];
+          for (let i = 0; i < num && i < 16; i++) {
+            const p = data.add(i * 0x48), v = (k) => ({ x: Math.round(p.add(k).readDouble()), y: Math.round(p.add(k + 8).readDouble()), z: Math.round(p.add(k + 16).readDouble()) });
+            res.spline.push({ loc: v(0), arrive: v(24), leave: v(48) });
+          }
+          res.holoLocation = { x: Math.round(o.x), y: Math.round(o.y), z: Math.round(o.z) };
+        } catch (e) { res.spline = null; } // ascenseur : pas de spline
+        return res;
       }
     }
     throw new Error('placement non termine apres ' + (BELT_MAX_CLICKS + 1) + ' clics ; disqualificateurs : '
@@ -1413,6 +1566,24 @@ function smartRulesOnGameThread(path, rules) {
   return { rules: read() };
 }
 
+// Priorites des entrees d'un fusionneur prioritaire (AFGBuildableMergerPriority) : prios = { <connecteur>: <entier> },
+// par SetPriorityByInputConnection (fonction du jeu : met aussi a jour les groupes et l'affichage) ; sans prios, les lit.
+// La plus grande valeur passe en premier.
+function mergerPrioritiesOnGameThread(path, prios) {
+  const actor = requireActor(path);
+  const inputs = factoryConnections(actor).filter((c) => c.direction === 'input');
+  if (prios) {
+    for (const [name, value] of Object.entries(prios)) {
+      const c = inputs.find((x) => x.name === name);
+      if (!c) throw new Error('entree ' + name + ' introuvable sur ' + path);
+      native('mergerSetPriorityByConnection')(actor, c.comp, value | 0);
+    }
+  }
+  const out = {};
+  for (const c of inputs) out[c.name] = native('mergerGetPriorityByConnection')(actor, c.comp);
+  return { priorities: out };
+}
+
 function addPotentialItemsOnGameThread(path, count, itemPath) {
   const actor = requireFactory(path);
   const inventory = native('getPotentialInventory')(actor);
@@ -1858,7 +2029,10 @@ function machineBrief(actor) {
   return brief;
 }
 
-function scanOnGameThread(ctx, kind, center, radius, limit, withMachine) {
+// tag : seulement les acteurs portant cette etiquette (AActor::Tags ; « prefixe* » pour un debut d'etiquette) ;
+// withTags : etiquettes de chaque acteur dans le resultat
+function scanOnGameThread(ctx, kind, center, radius, limit, withMachine, tag, withTags) {
+  const match = !tag ? null : tag.endsWith('*') ? (ts) => ts.some((x) => x.startsWith(tag.slice(0, -1))) : (ts) => ts.includes(tag);
   const cls = scanClass(kind);
   if (cls.isNull()) return { origin: r0(center || actorPose(requirePawn(ctx)).location), total: 0, inRadius: 0, items: [], note: 'classe non chargee : ' + kind };
   const actors = actorsOfClass(ctx, cls);
@@ -1872,6 +2046,7 @@ function scanOnGameThread(ctx, kind, center, radius, limit, withMachine) {
     const dz = pose.location.z - origin.z;
     const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
     if (radius && distance > radius) continue;
+    if (match && !match(actorTags(a))) continue;
     found.push({ actor: a, pose, distance });
   }
   found.sort((a, b) => a.distance - b.distance);
@@ -1885,6 +2060,7 @@ function scanOnGameThread(ctx, kind, center, radius, limit, withMachine) {
       distance: Math.round(distance),
     };
     if (kind === 'resourceNode') item.purity = PURITY[native('getResourcePurity')(actor)] || 'inconnue';
+    if (withTags || tag) item.tags = actorTags(actor);
     if (isA(actor, native('itemPickupStaticClass')())) item.pickedUp = native('isPickedUp')(actor) !== 0;
     if (withMachine) {
       const brief = machineBrief(actor);
@@ -2199,7 +2375,8 @@ function trainRecTick() {
 //   gares), relus toutes les 10 s : demarrage de l'hote, chargement d'une partie, train ajoute ou refait.
 // - Boucle = somme des trajets moyens (moyenne des lineRegs.window dernieres mesures), sans les arrets en gare ; les
 //   attentes en ligne en font partie. Calcul a l'arrivee (OnDocked) seulement : un train arrive juste apres le depart d'un
-//   train retenu de sa tournee n'est pas mesure (il attendait derriere, cf. lineRegArrive). Mesures
+//   train retenu de sa tournee, ou qui aurait pu arriver pendant qu'un train de sa tournee etait retenu a quai, n'est pas
+//   mesure (il attendait derriere, cf. lineRegArrive). Mesures
 //   gardees en etiquette sur la gare de depart : « trajet > <gare suivante> : <mesures en s> ». Une mesure a plus de
 //   lineRegs.outlier fois la moyenne (ou moins de 1 / outlier) est ecartee, sauf suite de mesures semblables (cf.
 //   lineRegMeasure).
@@ -2338,9 +2515,14 @@ function lineRegCargoDiagnosis(q) {
   else if (q.samples.length >= 3 && q.load) {
     // trains deja pleins en arrivant : ils n'ont pas pu decharger, ce n'est pas un manque de trains (N279, 26/10/2026 :
     // arrets de 0,1 s aux deux bouts, l'utilisateur : « ca devrait etre ligne pas consommee »)
+    // trains en partie charges en arrivant : ils n'ont pas pu se vider en face, ce n'est pas non plus un manque de trains
+    // (soufre et acide nitrique, 29/10/2026 : wagons arrives a 60-68 %, quai de dechargement plein)
     diag = m.wagonIn >= 0.9 ? 'trains arrives deja pleins : ligne pas consommee au dechargement'
       : m.wagonOut <= 0.1 ? 'ligne pas alimentee : trains partis vides'
-      : m.wagonOut >= 0.9 && m.quaiOut >= 0.25 ? 'il manque un train : trains arrives vides partis pleins, du stock reste au quai' : 'ok';
+      : m.wagonOut >= 0.9 && m.quaiOut >= 0.25
+        ? (m.wagonIn <= 0.1 ? 'il manque un train : trains arrives vides partis pleins, du stock reste au quai'
+          : 'trains arrives en partie charges : ligne pas consommee au dechargement')
+        : 'ok';
   } else if (q.samples.length >= 3) {
     diag = m.wagonIn <= 0.1 ? 'rien n\'arrive : trains vides a l\'arrivee'
       : m.wagonOut >= 0.1 || m.quaiIn >= 0.9 ? 'ligne pas consommee : quai plein ou trains repartis charges' : 'ok';
@@ -2509,8 +2691,16 @@ function lineRegArrive(line, tr, st, now) {
     // la gare. Cette attente vient du regulateur : la compter allongeait la boucle, donc l'intervalle et les retenues
     // (28/10/2026, retour de la N279 mesure 1 450 a 2 000 s pour 240 s). Trajet non mesure. Les autres attentes en ligne
     // font partie du trajet (utilisateur : « une attente peut etre normale sur un trajet »).
-    if (s.lastHeld && s.lastPath !== tr.path && s.lastDep !== null && (now - s.lastDep) / 1000 < lineRegs.queueS && s.lastDep > tr.from.t) {
-      lineRegEvent(line, { train: tr.name, leg: key, nonMesure: Math.round(v), derriere: s.lastTrain });
+    const queued = s.lastHeld && s.lastPath !== tr.path && s.lastDep !== null && (now - s.lastDep) / 1000 < lineRegs.queueS && s.lastDep > tr.from.t;
+    // Attente plus loin (utilisateur, 29/10/2026 : « corrige aussi le regulateur pour les trajets allonges ») : arrete a un
+    // signal en amont, ou dans une file derriere un train qui attendait lui-meme, le train arrive plus de queueS apres le
+    // depart du train retenu. Nuit du 29/10 : boucle de la tournee de N211 O96 mesuree 1 055 s pour 540, retenues de 450 s
+    // jusqu'aux trains du soufre. Un train de la tournee etait encore retenu a quai ici (heldDep) quand celui-ci aurait pu
+    // y etre au plus tot (depart + meilleur temps du trajet) : il a pu attendre derriere lui. Trajet non mesure.
+    const leg = line.legs[key], best = leg && leg.s.length >= 3 ? Math.min(...leg.s) : null;
+    const blocked = best !== null && s.heldDep != null && s.heldDep > tr.from.t + best * 1000;
+    if (queued || blocked) {
+      lineRegEvent(line, { train: tr.name, leg: key, nonMesure: Math.round(v), derriere: s.heldTrain || s.lastTrain });
     } else {
       // trajet aberrant ecarte (deraillement, train arrete en ligne ou en manuel ; utilisateur, 27/10/2026 : « ca va faire
       // exploser les temps de trajet cet incident »)
@@ -2541,6 +2731,7 @@ function lineRegArrive(line, tr, st, now) {
 function lineRegDepart(line, tr, now) {
   const a = tr.at, s = line.stations[a.name] || (line.stations[a.name] = { lastDep: null, lastTrain: null, lastPath: null });
   s.lastDep = now; s.lastTrain = tr.name; s.lastPath = tr.path; s.lastHeld = !!a.hold;
+  if (a.hold) { s.heldDep = now; s.heldTrain = tr.name; } // dernier depart d'un train retenu ici (cf. lineRegArrive)
   if (a.cargo) { try { lineRegCargoDepart(line, a.name, a.cargo); } catch (e) { lineRegs.error = 'charge au depart : ' + e.message; } }
   tr.from = { name: a.name, station: a.station, t: now };
   tr.at = null;
@@ -2589,6 +2780,110 @@ function lineRegStart() {
   lineRegs.lastScan = 0;
   pump.tickHooks.set('lineReg', lineRegTick);
   lineRegs.on = true;
+}
+
+// --- Journal des changements de l'usine ----------------------------------------------------------------------------------
+// Utilisateur, 11/11/2026 : « y'a pas moyen de capturer les modifs in game ? », « comme ca meme si je fais un changement
+// tu le captes direct », « oui commence par les accroches ». Accroches des fonctions que le jeu appelle a chaque
+// changement, que la construction vienne du joueur ou de l'agent ; chaque accroche note le chemin de l'objet sur le coup
+// (utilisateur, 15/11/2026 : « pourquoi tu dump pas direct plutot que conserver des references ? ») : un pointeur garde
+// pour etre resolu a la lecture visait un objet detruit entre-temps (piece demontee) ; GetFullName plantait dessus
+// (« access violation accessing 0x6be0 ») et toute la lecture echouait : la base ne suivait plus depuis 21:04.
+// Journal circulaire de JOURNAL_MAX evenements ; au-dela, compte des pertes (au chargement d'une partie, tous les batiments
+// passent par AddBuildable : rafale attendue, repartir alors de la sauvegarde).
+const JOURNAL_MAX = 20000;
+const journal = { on: false, hooks: [], seq: 0, events: [], dropped: 0, counts: {}, errors: {} };
+const ifaceObject = (iface) => new NativeFunction(iface.readPointer().add(8).readPointer(), 'pointer', ['pointer'])(iface); // IInterface::_getUObject
+const subclassAt = (slot) => slot.readPointer(); // TSubclassOf passe par adresse
+const cableRec = (a) => { const p = pathOrNull(a[1]), x = pathOrNull(a[2]); return /Equip_/.test(String(p) + String(x)) ? null : { p, x }; };
+const CHANGE_HOOKS = [
+  // [genre, nom decore, onEnter(args) -> { o: objet, x: complement } | null, onLeave optionnel (retval, rec)]
+  ['bati+', '?AddBuildable@AFGBuildableSubsystem@@QEAAXPEAVAFGBuildable@@@Z', (a) => ({ p: pathOrNull(a[1]) })],
+  // retrait : etiquettes lues sur le coup (la piece existe encore ; utilisateur, 11/11/2026 : « lors de la suppression tu
+  // arrives a recuperer les tags ? »)
+  ['bati-', '?RemoveBuildable@AFGBuildableSubsystem@@QEAAXPEAVAFGBuildable@@@Z', (a) => ({ p: pathOrNull(a[1]), x: actorTags(a[1]) })],
+  ['fluide+', '?RegisterFluidIntegrant@AFGPipeSubsystem@@QEAAXPEAVIFGFluidIntegrantInterface@@@Z', (a) => ({ p: pathOrNull(ifaceObject(a[1])) })],
+  ['fluide-', '?UnregisterFluidIntegrant@AFGPipeSubsystem@@QEAAXPEAVIFGFluidIntegrantInterface@@@Z', (a) => ({ p: pathOrNull(ifaceObject(a[1])) })],
+  ['fusion-fluide', '?MergePipeNetworks@AFGPipeSubsystem@@AEAAXHH@Z', (a) => ({ x: [a[1].toInt32(), a[2].toInt32()] })],
+  // liaisons electriques (cables : AFGBuildableWire::Connect appelle ConnectComponents) ; celles du hoverpack du joueur
+  // (Equip_, accroche et decroche toutes les quelques secondes en vol, constate le 11/11/2026) ne sont pas notees
+  ['cable+', '?ConnectComponents@AFGCircuitSubsystem@@QEAAXPEAVUFGCircuitConnectionComponent@@0@Z', (a) => cableRec(a)],
+  ['cable-', '?DisconnectComponents@AFGCircuitSubsystem@@QEAAXPEAVUFGCircuitConnectionComponent@@0@Z', (a) => cableRec(a)],
+  // mode d'une plateforme de gare (chargement / dechargement) : bouton du jeu ou agent (platformLoadMode) ; methode
+  // virtuelle, le bool dans le registre du 2e argument (utilisateur, 11/11/2026 : « on a pas loupe un event sur le mode
+  // des quais ? »)
+  ['quai-mode', '?SetIsInLoadMode@AFGBuildableTrainPlatformCargo@@UEAAX_N@Z', (a) => ({ p: pathOrNull(a[0]), x: (a[1].toInt32() & 0xff) !== 0 })],
+  ['rail+', '?AddTrack@AFGRailroadSubsystem@@QEAAXPEAVAFGBuildableRailroadTrack@@@Z', (a) => ({ p: pathOrNull(a[1]) })],
+  ['rail-', '?RemoveTrack@AFGRailroadSubsystem@@QEAAXPEAVAFGBuildableRailroadTrack@@@Z', (a) => ({ p: pathOrNull(a[1]), x: actorTags(a[1]) })],
+  ['recette', '?SetRecipe@AFGBuildableManufacturer@@QEAAXV?$TSubclassOf@VUFGRecipe@@@@@Z', (a) => ({ p: pathOrNull(a[0]), x: pathOrNull(subclassAt(a[1])) })],
+  // cadence : valeur lue apres l'appel (le flottant passe dans un registre XMM, hors de args) ; methode virtuelle, une
+  // classe qui la redefinit sans appeler la base echappe a l'accroche
+  // (objet garde le temps de l'appel seulement, pour lire la valeur a la sortie, puis retire de l'evenement)
+  ['cadence', '?SetPendingPotential@AFGBuildableFactory@@UEAAXM@Z', (a) => ({ p: pathOrNull(a[0]), o: a[0] }),
+    (ret, rec) => { try { rec.x = readProperties(rec.o, { mPendingPotential: 'float' }).mPendingPotential; } catch (e) { /* lue plus tard */ } delete rec.o; }],
+  // piece legere posee : position et cap du batiment converti (la base de l'usine les garde pour le traceur hors du jeu)
+  ['leger+', '?AddFromBuildable@AFGLightweightBuildableSubsystem@@QEAAHPEAVAFGBuildable@@PEAVAActor@@PEAVAFGBlueprintProxy@@@Z',
+    (a) => { const rec = { x: pathOrNull(native('getObjectClass')(a[1])) }; try { const p = actorPose(a[1]); rec.l = { x: Math.round(p.location.x), y: Math.round(p.location.y), z: Math.round(p.location.z), yaw: p.rotation.yaw }; } catch (e) { /* sans position */ } return rec; },
+    (ret, rec) => { rec.i = ret.toInt32(); }],
+  ['leger+', '?AddFromBuildableInstanceData@AFGLightweightBuildableSubsystem@@QEAAHV?$TSubclassOf@VAFGBuildable@@@@AEAUFRuntimeBuildableInstanceData@@_NHGPEAVAActor@@H@Z',
+    (a) => ({ x: pathOrNull(subclassAt(a[1])) }), (ret, rec) => { rec.i = ret.toInt32(); }],
+  ['leger-', '?RemoveByInstanceIndex@AFGLightweightBuildableSubsystem@@QEAAXV?$TSubclassOf@VAFGBuildable@@@@H@Z',
+    (a) => ({ x: pathOrNull(subclassAt(a[1])), i: a[2].toInt32() })],
+];
+
+function journalNote(kind, rec) {
+  rec.s = ++journal.seq; rec.t = Date.now(); rec.k = kind;
+  journal.counts[kind] = (journal.counts[kind] || 0) + 1;
+  journal.events.push(rec);
+  if (journal.events.length > JOURNAL_MAX) { journal.events.shift(); journal.dropped++; }
+}
+
+function journalStart() {
+  if (journal.on) return journalState();
+  for (const [kind, mangled, enter, leave] of CHANGE_HOOKS) {
+    let addr;
+    try { addr = hookableGameExport(mangled); } catch (e) { journal.errors[kind + ' ' + mangled.split('@')[0]] = e.message; continue; }
+    const cb = {
+      onEnter(args) {
+        if (!journal.on) return;
+        try { this.rec = enter(args); if (this.rec && !leave) journalNote(kind, this.rec); } catch (e) { journal.errors[kind] = e.message; this.rec = null; }
+      },
+    };
+    if (leave) cb.onLeave = function (ret) { if (!this.rec) return; try { leave(ret, this.rec); } catch (e) { journal.errors[kind] = e.message; } journalNote(kind, this.rec); };
+    journal.hooks.push(Interceptor.attach(addr, cb));
+  }
+  journal.on = true;
+  return journalState();
+}
+
+function journalStop() {
+  for (const h of journal.hooks) h.detach();
+  journal.hooks = [];
+  journal.on = false;
+  return journalState();
+}
+
+function journalState() {
+  return { on: journal.on, hooks: journal.hooks.length, seq: journal.seq, kept: journal.events.length, dropped: journal.dropped,
+    counts: journal.counts, errors: journal.errors };
+}
+
+// Evenements apres `since` (numero), au plus `max` ; chemins notes a l'accroche (un evenement illisible ne fait plus
+// echouer toute la lecture : chemin null)
+function journalRead(since, max) {
+  const out = [];
+  for (const e of journal.events) {
+    if (e.s <= (since || 0)) continue;
+    const r = { s: e.s, t: e.t, k: e.k };
+    if (e.p !== undefined) r.p = e.p;
+    else if (e.o) { try { r.p = pathOrNull(e.o); } catch (err) { r.p = null; } }
+    if (e.x !== undefined) r.x = e.x;
+    if (e.i !== undefined) r.i = e.i;
+    if (e.l !== undefined) r.l = e.l;
+    out.push(r);
+    if (out.length >= (max || 5000)) break;
+  }
+  return Object.assign(journalState(), { events: out, first: journal.events.length ? journal.events[0].s : null });
 }
 
 function lineRegStop() {
@@ -2657,7 +2952,10 @@ Object.assign(rpc.exports, {
     // regulateur des tournees etiquetees : il tourne des le demarrage de l'agent (une erreur ne bloque pas l'agent)
     let regulator = 'en marche';
     try { lineRegStart(); } catch (e) { regulator = 'ERREUR ' + e.message; }
-    return Object.assign(pumpStatus(), warm, { tagsSaveGame: enableTagsSaveGame(), regulator });
+    // journal des changements de l'usine : lui aussi des le demarrage (une erreur ne bloque pas l'agent)
+    let changes;
+    try { const j = journalStart(); changes = j.hooks + ' accroches' + (Object.keys(j.errors).length ? ', erreurs ' + JSON.stringify(j.errors) : ''); } catch (e) { changes = 'ERREUR ' + e.message; }
+    return Object.assign(pumpStatus(), warm, { tagsSaveGame: enableTagsSaveGame(), regulator, changes });
   },
   status() {
     return Object.assign(pumpStatus(), { build: native('buildVersion')().readUtf16String(), hitLayout, built: Array.from(builtPaths) });
@@ -2681,6 +2979,16 @@ Object.assign(rpc.exports, {
       const obj = objectName.indexOf('/') >= 0 || objectName.indexOf(':') >= 0 ? findObject(objectName) : findFirstObject(objectName);
       if (obj.isNull()) throw new Error('objet introuvable : ' + objectName);
       return dumpObject(obj, depth == null ? 1 : depth, limit == null ? 20 : limit, only || null);
+    });
+  },
+  // Ecrit des champs numeriques ou booleens d'un objet par nom (cf. writeFields), puis les relit. Moniteurs de debit :
+  // duree d'une tranche de la moyenne (moniteurs.js, 02/11/2026)
+  setFields(objectName, values) {
+    return withContext('setFields', () => {
+      const obj = objectName.indexOf('/') >= 0 || objectName.indexOf(':') >= 0 ? findObject(objectName) : findFirstObject(objectName);
+      if (obj.isNull()) throw new Error('objet introuvable : ' + objectName);
+      writeFields(obj, values);
+      return dumpObject(obj, 0, 0, Object.keys(values));
     });
   },
   // Chemin de fer : connecteurs d'un rail / d'une gare, bouts de voie libres, pose d'un rail (cf. railOnGameThread)
@@ -2716,6 +3024,96 @@ Object.assign(rpc.exports, {
   },
   pickup(path, near) {
     return withContext('pickup', (ctx) => pickupOnGameThread(ctx, path, near || null));
+  },
+  // Ce que fait un fil du jeu, meme fige : n echantillons de sa pile d'appels, espaces de everyMs, lus depuis le fil de
+  // Frida (pas par la pompe, qui ne tourne plus quand le jeu est fige). Fil par defaut : celui du jeu (pump.tid, releve
+  // au premier tick) ; opts.tid pour un autre fil, opts.hottest pour le fil qui consomme le plus pendant l'echantillon.
+  // Rend les fonctions les plus presentes dans les piles (inclusif), les plus souvent au sommet (exclusif) et quelques
+  // piles completes. Utilisateur, 18/11/2026 : « on va essayer de comprendre ce qu'il fait » (gel de 10 min apres le
+  // demontage des complexes fer / cuivre de N266 E126).
+  sampleStacks(n, everyMs, opts) {
+    opts = opts || {};
+    const count = Math.max(1, Math.min(n || 30, 400));
+    const every = Math.max(20, everyMs || 200);
+    const accurate = opts.fuzzy ? Backtracer.FUZZY : Backtracer.ACCURATE;
+    const depth = opts.depth || 40;
+    // Nom d'une adresse : module qui la contient, puis export le plus proche en dessous (le jeu exporte presque toutes
+    // ses fonctions sous leur nom decore) ; DebugSymbol.fromAddress attribuait tout a l'executable (essai du 18/11/2026)
+    const names = new Map(), tables = new Map();
+    const exportsOf = (m) => {
+      if (!tables.has(m.name)) {
+        const l = m.enumerateExports().filter((e) => e.type === 'function').map((e) => ({ a: e.address.sub(m.base).toUInt32(), n: e.name })).sort((x, y) => x.a - y.a);
+        tables.set(m.name, l);
+      }
+      return tables.get(m.name);
+    };
+    const nameOf = (a) => {
+      const k = a.toString();
+      if (names.has(k)) return names.get(k);
+      let s = k;
+      try {
+        const m = Process.findModuleByAddress(a);
+        if (m) {
+          const off = a.sub(m.base).toUInt32(), l = exportsOf(m);
+          let lo = 0, hi = l.length - 1, best = -1;
+          while (lo <= hi) { const mid = (lo + hi) >> 1; if (l[mid].a <= off) { best = mid; lo = mid + 1; } else hi = mid - 1; }
+          const mod = m.name.replace(/^FactoryGameSteam-|-Win64-Shipping\.(dll|exe)$/g, '');
+          s = best >= 0 ? mod + '!' + l[best].n + '+0x' + (off - l[best].a).toString(16) : mod + '+0x' + off.toString(16);
+        }
+      } catch (e) { /* adresse illisible */ }
+      names.set(k, s);
+      return s;
+    };
+    let target = opts.tid || pump.tid;
+    const incl = {}, excl = {}, examples = [];
+    let taken = 0, errors = 0;
+    const one = () => {
+      const th = Process.enumerateThreads().find((t) => t.id === target);
+      if (!th) throw new Error('fil introuvable : ' + target);
+      const frames = Thread.backtrace(th.context, accurate).slice(0, depth).map(nameOf);
+      if (!frames.length) return;
+      taken++;
+      // comptes par fonction (decalage retire), piles d'exemple avec decalages
+      const fn = frames.map((f) => f.replace(/\+0x[0-9a-f]+$/, ''));
+      excl[fn[0]] = (excl[fn[0]] || 0) + 1;
+      for (const f of new Set(fn)) incl[f] = (incl[f] || 0) + 1;
+      if (examples.length < 3 || taken % Math.max(1, Math.floor(count / 3)) === 0) { if (examples.length >= 3) examples.shift(); examples.push(frames); }
+    };
+    return new Promise((resolve) => {
+      const finish = () => {
+        const top = (o, k) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, k).map(([f, c]) => Math.round(100 * c / Math.max(1, taken)) + '% ' + f);
+        resolve({ tid: target, gameTid: pump.tid, samples: taken, errors, everyMs: every, inclusive: top(incl, 35), top: top(excl, 15), examples });
+      };
+      let i = 0;
+      const step = () => {
+        try { one(); } catch (e) { errors++; if (errors > 5 && taken === 0) { resolve({ error: e.message, tid: target }); return; } }
+        if (++i >= count) finish(); else setTimeout(step, every);
+      };
+      if (target == null || opts.hottest) {
+        // fil le plus actif : temps processeur des fils lu deux fois a 500 ms d'ecart (GetThreadTimes)
+        const k32 = Process.getModuleByName('kernel32.dll');
+        const openThread = new NativeFunction(k32.getExportByName('OpenThread'), 'pointer', ['uint32', 'int', 'uint32']);
+        const getTimes = new NativeFunction(k32.getExportByName('GetThreadTimes'), 'int', ['pointer', 'pointer', 'pointer', 'pointer', 'pointer']);
+        const close = new NativeFunction(k32.getExportByName('CloseHandle'), 'int', ['pointer']);
+        const cpu = () => {
+          const out = new Map(); const b = Memory.alloc(32);
+          for (const t of Process.enumerateThreads()) {
+            const h = openThread(0x0800 /* THREAD_QUERY_LIMITED_INFORMATION */, 0, t.id);
+            if (h.isNull()) continue;
+            if (getTimes(h, b, b.add(8), b.add(16), b.add(24))) out.set(t.id, b.add(16).readU64().toNumber() + b.add(24).readU64().toNumber());
+            close(h);
+          }
+          return out;
+        };
+        const c0 = cpu();
+        setTimeout(() => {
+          const c1 = cpu(); let best = null;
+          for (const [id, v] of c1) { const d = v - (c0.get(id) || v); if (!best || d > best.d) best = { id, d }; }
+          target = best ? best.id : pump.tid;
+          step();
+        }, 500);
+      } else step();
+    });
   },
   // Thread du jeu, sans effet : verifie que la pompe tourne
   ping() {
@@ -2799,10 +3197,11 @@ Object.assign(rpc.exports, {
         dataExport('engine', QUERY_PARAMS), dataExport('engine', RESPONSE_PARAMS)) !== 0;
     }));
   },
-  // opts.machine : ajoute recette / vitesse / pause des machines
+  // opts.machine : ajoute recette / vitesse / pause des machines ; opts.tag : seulement les acteurs portant cette
+  // etiquette (« prefixe* » admis) ; opts.tags : etiquettes de chaque acteur
   scan(kind, center, radius, limit, opts) {
     return withContext('scan', (ctx) => scanOnGameThread(ctx, kind, center || null, radius || 0, limit || 50,
-      !!(opts && opts.machine)));
+      !!(opts && opts.machine), (opts && opts.tag) || null, !!(opts && opts.tags)));
   },
   build(recipePath, location, yaw, opts) {
     return withContext('build', (ctx) => buildOnGameThread(ctx, recipePath, location, yaw, opts));
@@ -3002,6 +3401,11 @@ Object.assign(rpc.exports, {
   smartRules(path, rules) {
     return withContext('smartRules', () => smartRulesOnGameThread(path, rules));
   },
+  // Priorites des entrees d'un fusionneur prioritaire : sans prios, les lit ; prios = { Input1: 1, Input2: 0, ... }, la
+  // plus grande valeur passe en premier
+  mergerPriorities(path, prios) {
+    return withContext('mergerPriorities', () => mergerPrioritiesOnGameThread(path, prios || null));
+  },
   addShards(path, count, itemPath) {
     return withContext('addShards', () => addPotentialItemsOnGameThread(path, count || 1, itemPath));
   },
@@ -3141,9 +3545,10 @@ Object.assign(rpc.exports, {
     });
   },
   connections(path) {
-    return withContext('connections', () => allConnections(requireActor(path)).map((c) => ({
+    // to : connecteur d'en face (chemin complet) ; network : reseau de fluide d'un raccord de tuyau (mPipeNetworkID)
+    return withContext('connections', () => allConnections(requireActor(path)).map((c) => Object.assign({
       name: c.name, direction: c.direction, connected: c.connected, location: r0(c.location), normal: c.normal,
-    })));
+    }, c.to ? { to: c.to } : {}, c.network !== undefined && c.network !== null ? { network: c.network } : {})));
   },
   // to = { path, name } (connecteur) ou { x, y, z } (bout libre avec poteau)
   // Raccorde deux connecteurs convoyeur libres (reparation d'un troncon pose sans raccord)
@@ -3366,6 +3771,20 @@ Object.assign(rpc.exports, {
       return { before, after: [p.readS32(), p.add(4).readS32(), p.add(8).readS32()] };
     });
   },
+  // Caisses de demontage (FGCrate) retirees avec leur contenu (utilisateur, 14/11/2026 : « y'a des crates un peu partout
+  // aussi nettoie les ») ; refuse tout acteur qui n'est pas une caisse
+  crateRemove(paths) {
+    return withContext('crateRemove', () => {
+      const crateClass = findFirstObject('FGCrate', native('uclassStaticClass')());
+      if (crateClass.isNull()) throw new Error('classe FGCrate introuvable');
+      return [].concat(paths).map((path) => {
+        const a = findObject(path);
+        if (a.isNull()) return { path, removed: false, reason: 'introuvable' };
+        if (!isA(a, crateClass)) throw new Error('refuse : ' + path + ' n\'est pas une caisse (FGCrate)');
+        return { path, removed: native('destroyActor')(a, 0, 1) !== 0 };
+      });
+    });
+  },
   sphereRemove(paths) {
     return withContext('sphereRemove', () => [].concat(paths).map((path) => {
       const a = findObject(path);
@@ -3510,6 +3929,36 @@ Object.assign(rpc.exports, {
         NATIVE_SPECS[key] = ['game', names[0], 'float', ['pointer']];
       }
       return { content: native('reservoirContent')(a), max: native('reservoirContentMax')(a) };
+    });
+  },
+  // Contenu et debit d'elements de tuyauterie (tuyaux, jonctions, pompes, reservoirs), comme la fenetre du jeu
+  // (utilisateur, 29/10/2026 : « il faut que tu apprennes a diagnostiquer un pipe ») : boite de fluide = champ reflechi
+  // mFluidBox ; FPipelineIndicatorData::UpdateFromFluidBox la resume (lu avec Ghidra le 29/10/2026 : FlowThrough /
+  // FlowLimit et Content / MaxContent, bornes, quantifies sur 127 et 255), GetRawFlowPct / GetRawContentPct les rendent ;
+  // FFluidBox::GetContentInLiters donne le contenu. Debit en m3/min = part x mFlowLimit (m3/s, tuyaux seulement) x 60 ;
+  // le signe suit le sens du tuyau (Connection0 -> Connection1 positif, a confirmer sur un debit connu).
+  pipeFluid(paths) {
+    return withContext('pipeFluid', () => {
+      exportByPattern('fluidBoxContentL', 'game', /^\?GetContentInLiters@FFluidBox@@QEAAHXZ$/, 'int', ['pointer']);
+      exportByPattern('pipeIndicatorUpdate', 'game', /^\?UpdateFromFluidBox@FPipelineIndicatorData@@QEAA_NAEBUFFluidBox@@@Z$/, 'uint8', ['pointer', 'pointer']);
+      exportByPattern('pipeIndicatorFlowPct', 'game', /^\?GetRawFlowPct@FPipelineIndicatorData@@QEBAMXZ$/, 'float', ['pointer']);
+      exportByPattern('pipeIndicatorContentPct', 'game', /^\?GetRawContentPct@FPipelineIndicatorData@@QEBAMXZ$/, 'float', ['pointer']);
+      const data = zeroAlloc(16, 8);
+      return paths.map((p) => {
+        try {
+          const a = requireActor(p), cls = native('getObjectClass')(a);
+          const box = a.add(propertyOffset(cls, 'mFluidBox'));
+          data.ptr.writeU64(0);
+          native('pipeIndicatorUpdate')(data.ptr, box);
+          const flowPct = native('pipeIndicatorFlowPct')(data.ptr), contentPct = native('pipeIndicatorContentPct')(data.ptr);
+          let limit = null;
+          try { limit = a.add(propertyOffset(cls, 'mFlowLimit')).readFloat(); } catch (e) { /* pas un tuyau */ }
+          return { path: splitFullName(a).path, contentL: native('fluidBoxContentL')(box), contentPct: Math.round(contentPct * 1000) / 10,
+            flowPct: Math.round(flowPct * 1000) / 10, flowM3min: limit === null ? null : Math.round(flowPct * limit * 60 * 10) / 10 };
+        } catch (e) {
+          return { path: p, error: e.message };
+        }
+      });
     });
   },
   // Nom que le jeu donnerait a une nouvelle gare : AFGRailroadSubsystem::GenerateStationName (const, FText rendu par
@@ -3663,6 +4112,17 @@ Object.assign(rpc.exports, {
   lineRegulatorStatus(opts) {
     return lineRegulatorState(opts && opts.events);
   },
+  // Journal des changements de l'usine (installe avec l'agent) : evenements de numero > since, au plus max (5000) ;
+  // noms resolus dans la boucle du jeu. changesStart / changesStop : accroches posees / retirees
+  changes(since, max) {
+    return withContext('changes', () => journalRead(since || 0, max || 5000));
+  },
+  changesStart() {
+    return withContext('changesStart', () => journalStart());
+  },
+  changesStop() {
+    return withContext('changesStop', () => journalStop());
+  },
   // Remet en marche le regulateur des tournees (installe avec l'agent ; apres lineRegulatorStop)
   lineRegulatorStart() {
     return withContext('lineRegulatorStart', () => { lineRegStart(); return lineRegulatorState(0); });
@@ -3734,6 +4194,23 @@ Object.assign(rpc.exports, {
       const delegate = zeroAlloc(0x40, 16); // TDelegate vide : non lie
       native('saveSessionSaveGame')(session, str, delegate.ptr, NULL);
       return { session: splitFullName(session).path, name };
+    });
+  },
+  // Chargement d'une sauvegarde par son nom, sans .sav (utilisateur, 30/10/2026 : « j'aimerais que tu saches le faire ») :
+  // commande d'administration du jeu AFGAdminInterface::LoadGameByName, appelee pendant le jeu (menu ferme : l'agent ne
+  // tourne que dans la boucle du jeu). Elle relance la carte comme le menu ; l'agent ne repond plus pendant l'ecran de
+  // chargement, puis relancer l'hote (le contexte de l'ancien monde ne vaut plus).
+  // JAMAIS UFGSaveSession::LoadGame seul : essaye le 30/10/2026, il relit la sauvegarde dans le monde en place, sans
+  // relancer la carte (pieces demontees recreees, pieces posees depuis gardees).
+  loadGame(name) {
+    return withContext('loadGame', (ctx) => {
+      const admin = actorsOfClass(ctx, scanClass('FGAdminInterface')).find((a) => isUObject(a));
+      if (!admin) throw new Error('interface d\'administration introuvable (FGAdminInterface)');
+      const text = Memory.allocUtf16String(name);
+      const str = Memory.alloc(16);
+      str.writePointer(text); str.add(8).writeS32(name.length + 1); str.add(12).writeS32(name.length + 1);
+      native('adminLoadGameByName')(admin, str);
+      return { name, admin: splitFullName(admin).path };
     });
   },
   // Retire des balises de la carte par leur GUID ({ A, B, C, D }, champ markerGuid de mMapMarkers) :

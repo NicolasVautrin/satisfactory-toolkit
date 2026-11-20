@@ -54,6 +54,7 @@ Vers un point lointain (plus de 1,9 km) dont l'altitude est inconnue (balise pos
 - Une Mk2 posée dans le coude de la colonne est refusée (`FGCDPipeAttachmentTooSharpTurn`).
 - Quand on retire une pompe, le jeu recolle les deux moitiés en un seul tuyau. Quand on en insère une, il crée deux tuyaux nouveaux, inconnus de l'agent : pour les démonter, il faut `dismantle` avec `force`.
 - Pompe et vanne : Connection0 = entrée, Connection1 = sortie (relevé sur la pompe d'une cellule et sur celles du tampon du module 1).
+- **Pompe posée seule** (`build`, sans tuyau, `ignore` FGCDInvalidFloor) : acceptée. Son cap est le sens du débit (cap -90 : débit vers le nord, Connection0 au sud). Sur un tuyau qui monte dès son départ, aucun point n'est accepté pour une pompe insérée : poser la pompe seule à plat, puis les tuyaux de part et d'autre (module 2 du nucléaire, 29/10/2026).
 
 ## Réseau de fluides : ce que dit le code (Ghidra, 28/10/2026)
 
@@ -72,6 +73,7 @@ Lu dans `AFGPipeNetwork::UpdateFlow`, `UpdatePressureGroups`, le constructeur de
   - sa poussée vaut son remplissage multiplié par sa hauteur de colonne, au-dessus des connecteurs.
 - **Conséquence : surélever un tampon qui doit passer devant des extracteurs.** Ceux-ci poussent jusqu'à 10 m au-dessus de leur sortie. Posé au niveau de la ligne, un tampon ne monte pas plus haut et n'a aucune priorité. Surélevé, connecteurs au-dessus du point le plus haut à alimenter, il passe devant dès qu'il a de l'eau. Son niveau se stabilise là où sa poussée équilibre celle des extracteurs : 85 à 300 m³ au module 1.
 - **Lecture** : `fluidContent` ne lit que les réservoirs. `mFluidBox` n'expose rien à la réflexion, ni sur un tuyau ni sur une jonction.
+- **Pompe qui ne pousse rien** (tampon du module 3, 30/10/2026). Constaté : la pompe était alimentée (8 MW consommés), sans pause, réglée comme celle du module 2, sur le bon réseau. Pourtant son débit restait nul, avec le collecteur plein en amont, le tuyau montant plein et le tampon vide ; la mettre en pause puis la relancer n'a rien changé. Démontée avec ses deux tuyaux, puis reposée par la phase du plan (`eauMelangeurs`) : débit 100 % aussitôt. Cause non trouvée. Après la pose d'une pompe, lire son débit (`diag-tuyaux.js`), pas seulement son courant.
 
 ## Sol refusé
 
@@ -103,7 +105,7 @@ Relevé en jeu le 21/10/2026 :
 ## Sauvegardes
 
 - Une sauvegarde nommée (`fg.js save`) lancée en même temps que la sauvegarde automatique du jeu (toutes les 5 min) n'est pas écrite : relancer `save` (22/10/2026).
-- Le lecteur du projet (`@etothepii/satisfactory-file-parser` 3.3.1) ne lit plus les sauvegardes de cette partie depuis le 19/10/2026 (« Unknown object type 1718788 ») : format de la version du jeu. Pour l'agent, lire le monde en jeu (`bubble`, `scan`, `lightweight`).
+- Lecteur de sauvegardes : `@etothepii/satisfactory-file-parser` 4.1.2 depuis le 11/11/2026 (la 3.3.1 ne lisait plus les sauvegardes de la 1.2 depuis le 19/10/2026), toujours chargé par `lib/shared/parser.js`, qui corrige deux bogues de la 4.1.2 (booléens relus faux, propriétés en octets bruts comme `Tags` réécrites sans en-tête) et convertit au format 4.x ce que fabrique satisfactoryLib. Lecture de la sauvegarde automatique : ~110 s, écriture ~120 s (278 270 objets). On y trouve, sauvés par le jeu, les réseaux de tuyaux (numéro, fluide, pièces), les circuits électriques (numéro, composants) et le graphe de chaque rail ; les étiquettes se décodent avec `tagsOf` (`lib/shared/saveFormat.js`). Contrôle après une mise à jour : `tools/saveRoundTrip.js`.
 
 ## Pause, hôte, mémoire
 

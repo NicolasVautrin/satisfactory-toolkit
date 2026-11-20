@@ -1,0 +1,27 @@
+{
+ "nom": "couloir-u2c-m3",
+ "colonnes": [
+  {
+   "x": -85700,
+   "y": -300900,
+   "base": 6300,
+   "socle": -9
+  },
+  {
+   "x": -85700,
+   "y": -304005,
+   "base": 6300,
+   "socle": -9
+  }
+ ],
+ "lignes": [
+  {
+   "id": "filactif-b-3",
+   "etage": 10,
+   "de": "pile:pile-couloir-bande-m3.json",
+   "entree": 0,
+   "sortie": 1,
+   "a": "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_2140502725.Input1"
+  }
+ ]
+}

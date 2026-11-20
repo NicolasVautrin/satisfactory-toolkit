@@ -20,6 +20,14 @@
 //
 // node railplan.js layouts/anneau-voie-basse.js check|build --origin <cx>,-207220,349 --axis 180 --nom <nom> --keep '<json>'
 //   --keep accepte aussi le chemin d'un fichier JSON (plans/<fichier>.json)
+// Helices a etages (utilisateur, 10/11/2026 : « on va faire les anneaux et les helices de part et d'autre de la gare »,
+// gare a l'etage 1 au-dessus de N266 E53) : meme paire que les anneaux de la gare de triage (hub-helices.js, montante U a
+// l'ouest, descendante D a l'est, raccordees au cote nord par l'interieur), a la meme distance du cote est.
+//   --helices oui [--haut 1] : etage du bas, helices jusqu'a l'etage --haut (1 par defaut) et leurs bretelles du bas ;
+//     cote nord coupe en nA (NW -> aiguillage UDV), nB (UDV -> convergence DMG), nC (DMG -> NE) au lieu de n
+//   --etage <f> --bas <etat> [--haut 1] : anneau de l'etage f (origine a l'altitude de l'etage), bretelles des cotes
+//     exterieurs des helices posees avec l'anneau du bas (rails de l'etat <etat>) ; cote nord nA / nB (UMG) / nC (DDV)
+//   Greffe sur un anneau du bas deja pose : railplan remove n1 n2, puis build par etapes (references/rails.md).
 'use strict';
 
 const fs = require('fs');
@@ -30,7 +38,8 @@ const EXT = 2 * R + VN; // ligne externe : du depart a l'arrivee (deux quarts de
 const ENT = 6; // entree d'une gare a 6 m du cote de l'anneau (gare de triage, hub.js)
 // Largeur de l'anneau 0 de la gare de triage, qui loge les deux helices (utilisateur : « fais-le assez long pour
 // eventuellement accueillir des helices ») : lue dans la geometrie des helices, pas recopiee
-const HG = require('./hub-helices.js').geometry();
+const HELICES = require('./hub-helices.js');
+const HG = HELICES.geometry();
 const W = HG.UW - HG.UE0; // 117,5 m du cote est au cote ouest
 const rad = (d) => (d * Math.PI) / 180;
 const deg = (r) => (r * 180) / Math.PI;
@@ -50,7 +59,8 @@ function plan(o) {
   const joints = {}, rails = [], signals = [];
   const J = (name, uu, vv, zz = 0) => { joints[name] = [uu, vv, zz]; return name; };
   const rail = (id, from, fromCap, to, toCap, extra) => rails.push(Object.assign({ id, from, fromCap, to, toCap }, extra || {}));
-  const sig = (id, type, r, end) => signals.push({ id, type, rail: r, end });
+  // left : cote du signal impose (sinon signalsLeftHanded du plan)
+  const sig = (id, type, r, end, left) => signals.push(Object.assign({ id, type, rail: r, end }, left != null ? { left } : {}));
   const straight = (id, a, b, c, min = 2) => {
     const [ua, va] = joints[a], [ub, vb] = joints[b];
     const n = Math.max(min, Math.ceil(Math.hypot(ub - ua, vb - va) / 60));
@@ -69,11 +79,62 @@ function plan(o) {
     rail(id + '1', a, capA, id + 'm', capA + (capB - capA > 0 ? 50 : -50));
     rail(id + '2', id + 'm', capA + (capB - capA > 0 ? 50 : -50), b, capB);
   };
+  // quart de cercle de rayon R en deux rails (split deg puis le reste) depuis `a`, cap c ; t = +1 : cap croissant (hub.js)
+  const quarter = (id, a, c, t, b, split = 50) => {
+    const [ua, va] = joints[a];
+    const cu = ua + R * Math.cos(rad(c + 90 * t)), cv = va + R * Math.sin(rad(c + 90 * t));
+    const m = c + split * t;
+    J(id + 'm', cu - R * Math.cos(rad(m + 90 * t)), cv - R * Math.sin(rad(m + 90 * t)));
+    rail(id + '1', a, c, id + 'm', m); rail(id + '2', id + 'm', m, b, c + 90 * t);
+  };
   const ue = -W / 2, uw = W / 2;
   const VNR = VN + 2 * R, VSR = -2 * R; // cotes nord et sud
   J('NW', uw - R, VNR); J('NE', ue + R, VNR); J('E0', ue, VN + R); J('E1', ue, -R);
   J('SE', ue + R, VSR); J('SW', uw - R, VSR); J('W0', uw, -R); J('W1', uw, VN + R);
-  straight('n', 'NW', 'NE', 180);
+  const etage = Number(o.etage || 0), haut = Number(o.haut || 1);
+  if (o.helices === 'oui' || etage > 0) {
+    // cote nord avec la paire d'helices, comme les anneaux de la gare de triage (hub.js) ; du : du cote est de l'anneau 0
+    // de la gare de triage a celui de cet anneau, dans le meme sens de u (vers l'ouest) et la meme origine en v (voie sud)
+    const du = ue - HG.UE0, G = HELICES.geometry(du), P = HELICES({ du, top: haut });
+    if (etage === 0) {
+      for (const [k, j] of Object.entries(P.joints)) joints[k] = j;
+      rails.push(...P.rails); signals.push(...P.signals);
+      // bretelles vers l'interieur : aiguillage vers U en UDV, convergence de D en DMG ; signaux du bas a droite du sens de
+      // marche (double voie entre les helices, roulant a droite : hub.js)
+      J('UDV', G.U_DIV, VNR); J('DMG', G.D_MRG, VNR); J('Ubq', G.U_LEG, VNR - R); J('Dbq', G.D_LEG, VNR - R);
+      // ordre de pose : cote nord d'abord (la voie qui arrive a un aiguillage, celle qui repart d'une convergence), puis
+      // les bretelles (references/rails.md, ordre aux aiguillages et aux convergences)
+      straight('nA', 'NW', 'UDV', 180); straight('nB', 'UDV', 'DMG', 180); straight('nC', 'DMG', 'NE', 180, 1);
+      quarter('Ub', 'UDV', 180, 1, 'Ubq'); sig('xUb', 'block', 'Ub2', 'to', false); // sortie de l'anneau vers U
+      rail('Ubd', 'Ubq', 270, 'U0', 270);
+      rail('Dbd', 'D0', 90, 'Dbq', 90); sig('eDb', 'path', 'Dbd', 'to', false); // entree de l'anneau depuis D
+      quarter('Db', 'Dbq', 90, 1, 'DMG');
+    } else {
+      // etage f : origine a l'altitude de l'etage ; rails des helices poses avec l'anneau du bas (etat --bas), accroches
+      // comme existants ; sans --bas construit (verification avant la pose des helices : --ebauche oui), ils sont omis
+      if (!o.bas) throw new Error('--bas <etat de l\'anneau du bas> requis a l\'etage ' + etage);
+      const fbas = path.join(__dirname, '..', o.bas + '-state.json');
+      const bas = fs.existsSync(fbas) ? JSON.parse(fs.readFileSync(fbas, 'utf8')).rails : {};
+      const kU = 'U' + G.FLOOR[etage], kD = 'D' + G.FLOOR[etage], dz = -etage * G.ETAGE;
+      const at = (k) => [P.joints[k][0], P.joints[k][1], P.joints[k][2] + dz];
+      for (const hr of P.rails.filter((x) => [kU, kD].includes(x.from) || [kU, kD].includes(x.to))) {
+        if (!bas[hr.id]) { if (o.ebauche) continue; throw new Error('helice : rail ' + hr.id + ' pas construit (' + o.bas + ')'); }
+        joints[hr.from] = at(hr.from); joints[hr.to] = at(hr.to);
+        rails.push(Object.assign({}, hr, { existing: bas[hr.id] }));
+      }
+      joints[kU] = at(kU); joints[kD] = at(kD);
+      J('UMG', G.U_MRG, VNR); J('DDV', G.D_DIV, VNR); J('Ufq', G.U_W, VNR - R); J('Dfq', G.D_E, VNR - R);
+      straight('nA', 'NW', 'UMG', 180); straight('nB', 'UMG', 'DDV', 180); straight('nC', 'DDV', 'NE', 180, 1); // d'abord
+      rail('Uf', kU, 90, 'Ufq', 90); sig('eUf', 'path', 'Uf', 'to'); // entree de l'anneau depuis U
+      quarter('Ug', 'Ufq', 90, 1, 'UMG', 40);
+      quarter('Dg', 'DDV', 180, 1, 'Dfq');
+      // sortie vers D : entree d'une convergence (chemin) si D continue au-dessus, debut de la descente (bloc) au sommet
+      sig('xDg', etage < haut ? 'path' : 'block', 'Dg2', 'to');
+      rail('Df', 'Dfq', 270, kD, 270);
+    }
+  } else {
+    straight('n', 'NW', 'NE', 180);
+  }
   corner('ne', 'NE', 180, [ue + R, VNR - R], 90, 'E0', 270);
   // cote est en deux rails (aiguillage en E0, convergence en E1 : jamais un seul rail entre deux aiguillages), joint a v 10
   // et non au milieu : au milieu, il tombait a l'aplomb du cable electrique de la rangee de fondations sous la voie (-17 m)
@@ -139,7 +200,10 @@ function plan(o) {
   // points de raccord a la voie basse ; quand le rail garde y aboutit deja (anneau pose a la sortie d'un virage :
   // utilisateur, « commence l'anneau a la sortie du virage »), le raccord se fait sur son bout, sans droite
   const at = (name, uu, vv, k) => (joints[k] && Math.hypot(joints[k][0] - uu, joints[k][1] - vv) < 0.5 ? k : J(name, uu, vv));
-  const NO = at('NO', ue - R, VN, 'EN'), SI = at('SI', ue - R, 0, 'ES'), SO = at('SO', uw + R, 0, 'WS'), NI = at('NI', uw + R, VN, 'WN');
+  // --ecart <m> : voies de la ligne a cet ecart (standard 7,5 m, utilisateur, 10/11/2026) ; les cotes de l'anneau ne bougent
+  // pas, les deux voies s'ecartent symetriquement et les quarts de cercle des bouts retrecissent (hub.js, LIENS)
+  const dl = o.ecart ? (Number(o.ecart) - VN) / 2 : 0, rl = R - dl;
+  const NO = at('NO', ue - rl, VN + dl, 'EN'), SI = at('SI', ue - rl, -dl, 'ES'), SO = at('SO', uw + rl, -dl, 'WS'), NI = at('NI', uw + rl, VN + dl, 'WN');
   // Raccord direct sur un virage (rails gardes courbes ES / EN, suivis de ES2 / EN2) : le dernier rail du virage et le quart
   // de cercle de l'anneau tournent en sens contraires et le jeu les dit en contact (mOverlappingTracks, constate le
   // 22/10/2026) ; un signal entre eux fusionnait le bloc de l'anneau et celui de la voie. Les signaux de cette entree et de

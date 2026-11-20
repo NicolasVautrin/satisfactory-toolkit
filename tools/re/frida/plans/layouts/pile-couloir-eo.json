@@ -1,0 +1,65 @@
+{
+ "nom": "couloir-eo",
+ "note": "Couloir est-ouest au sud des gares N266 (couloir-eo.js), sur l'axe de la ligne de soufre du carburant (y -2 475), 30 m sous elle ; pied en l'air a -9 m. Cuivre, caterium et fer du rang 3 d'ouest en est.",
+ "colonnes": [
+  {
+   "x": 99500,
+   "y": -247500,
+   "base": -900
+  },
+  {
+   "x": 103500,
+   "y": -247500,
+   "base": -900
+  },
+  {
+   "x": 108800,
+   "y": -247500,
+   "base": -900
+  },
+  {
+   "x": 114100,
+   "y": -247500,
+   "base": -900
+  },
+  {
+   "x": 119400,
+   "y": -247500,
+   "base": -900
+  }
+ ],
+ "lignes": [
+  {
+   "id": "cu-b3",
+   "etage": 1,
+   "de": "pile:pile-e102-q2-sud.json",
+   "entree": 1,
+   "sortie": 4,
+   "a": "pile:pile-appro-cuivre.json"
+  },
+  {
+   "id": "cat-b3",
+   "etage": 2,
+   "de": "pile:pile-e102-q2-sud.json",
+   "entree": 1,
+   "sortie": 4,
+   "a": "pile:pile-appro-cuivre.json"
+  },
+  {
+   "id": "fer-r3-sud",
+   "etage": 3,
+   "de": "pile:pile-e102-q3-sud.json",
+   "entree": 0,
+   "sortie": 4,
+   "a": "pile:pile-appro-cuivre.json"
+  },
+  {
+   "id": "fer-r3-nord",
+   "etage": 4,
+   "de": "pile:pile-e102-q3-sud.json",
+   "entree": 0,
+   "sortie": 4,
+   "a": "pile:pile-appro-cuivre.json"
+  }
+ ]
+}

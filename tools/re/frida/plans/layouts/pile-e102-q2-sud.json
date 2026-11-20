@@ -1,0 +1,52 @@
+{
+ "nom": "e102-q2-sud",
+ "note": "Pile du quai q2 de N266 E102 h0 (couloir-eo.js) : du trieur, sous les gares d'E102, jusqu'au couloir est-ouest ; pied en l'air a -9 m.",
+ "colonnes": [
+  {
+   "x": 100800,
+   "y": -266500,
+   "base": -900
+  },
+  {
+   "x": 100800,
+   "y": -261000,
+   "base": -900
+  },
+  {
+   "x": 100800,
+   "y": -255500,
+   "base": -900
+  },
+  {
+   "x": 100800,
+   "y": -250000,
+   "base": -900
+  }
+ ],
+ "lignes": [
+  {
+   "id": "cu-b3",
+   "etage": 1,
+   "de": "Build_ConveyorLiftMk6_C_2147175293.ConveyorAny1",
+   "entree": 0,
+   "sortie": 3,
+   "a": "pile:pile-couloir-eo.json"
+  },
+  {
+   "id": "cat-b3",
+   "etage": 2,
+   "de": "Build_ConveyorLiftMk6_C_2147175215.ConveyorAny1",
+   "entree": 0,
+   "sortie": 3,
+   "a": "pile:pile-couloir-eo.json"
+  },
+  {
+   "id": "soufre-e102",
+   "etage": 3,
+   "de": "Build_ConveyorLiftMk6_C_2147175110.ConveyorAny1",
+   "entree": 0,
+   "sortie": 3,
+   "a": "Build_ConveyorLiftMk6_C_2147021959.ConveyorAny0"
+  }
+ ]
+}

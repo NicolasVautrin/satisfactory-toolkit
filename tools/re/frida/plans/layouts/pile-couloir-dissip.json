@@ -1,0 +1,45 @@
+{
+ "nom": "couloir-dissip",
+ "colonnes": [
+  {
+   "x": -76000,
+   "y": -287100,
+   "base": 8900,
+   "socle": -22
+  },
+  {
+   "x": -80500,
+   "y": -287100,
+   "base": 8900,
+   "socle": -22
+  },
+  {
+   "x": -85000,
+   "y": -287100,
+   "base": 8900,
+   "socle": -22
+  },
+  {
+   "x": -89500,
+   "y": -287100,
+   "base": 8900,
+   "socle": -22
+  },
+  {
+   "x": -92400,
+   "y": -287100,
+   "base": 8900,
+   "socle": -22
+  }
+ ],
+ "lignes": [
+  {
+   "id": "dissipateurs",
+   "etage": 23,
+   "de": "couloir:entree dissipateurs",
+   "entree": 0,
+   "sortie": 4,
+   "a": "couloir:rep dissipateurs entree.entree"
+  }
+ ]
+}

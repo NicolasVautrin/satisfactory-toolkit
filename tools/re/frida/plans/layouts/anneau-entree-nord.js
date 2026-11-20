@@ -29,9 +29,17 @@ module.exports = () => {
   const ue = -W / 2, VNR = VN + 2 * R;
   const joints = {}, rails = [], signals = [];
   const J = (name, u, v) => { joints[name] = [u, v, 0]; return name; };
-  // anneau : fin du cote nord (n2 : nj1 -> NE) et debut du coin NE (ne1 : NE -> nem), deja poses
-  J('nj1', 0, VNR); J('NE', ue + R, VNR); J('nem', ue + R + R * Math.cos(rad(140)), VNR - R + R * Math.sin(rad(140)));
-  rails.push({ id: 'n2', from: 'nj1', fromCap: 180, to: 'NE', toCap: 180, existing: ring.n2 });
+  // anneau : fin du cote nord (n2 : nj1 -> NE) et debut du coin NE (ne1 : NE -> nem), deja poses ; anneau a helices
+  // (11/11/2026) : fin du cote nord nC (convergence DMG en bas, aiguillage DDV aux etages -> NE)
+  J('NE', ue + R, VNR); J('nem', ue + R + R * Math.cos(rad(140)), VNR - R + R * Math.sin(rad(140)));
+  if (ring.nC) {
+    const G = require('./hub-helices.js').geometry(ue - HG.UE0);
+    J('nCa', ring.Uf ? G.D_DIV : G.D_MRG, VNR);
+    rails.push({ id: 'nC', from: 'nCa', fromCap: 180, to: 'NE', toCap: 180, existing: ring.nC });
+  } else {
+    J('nj1', 0, VNR);
+    rails.push({ id: 'n2', from: 'nj1', fromCap: 180, to: 'NE', toCap: 180, existing: ring.n2 });
+  }
   rails.push({ id: 'ne1', from: 'NE', fromCap: 180, to: 'nem', toCap: 230, existing: ring.ne1 });
   // gare : derniere voie integree (G4 -> G5, entree), a ENT (ou --ent) du cote est de l'anneau
   const ent = Number(opt('ent', ENT));

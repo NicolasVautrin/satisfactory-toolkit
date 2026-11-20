@@ -36,10 +36,19 @@ module.exports = () => {
   if (!(ent >= ENT)) throw new Error('--ent : ' + opt('ent') + ' (au moins ' + ENT + ')');
   const joints = {}, rails = [], signals = [];
   const J = (name, u, v) => { joints[name] = [u, v, 0]; return name; };
-  // anneau : coin NW (nw2 : nwm -> NW) et debut du cote nord (n1 : NW -> nj1), deja poses
-  J('NW', uw - R, VNR); J('nwm', uw - R + R * Math.cos(rad(50)), VNR - R + R * Math.sin(rad(50))); J('nj1', 0, VNR);
+  // anneau : coin NW (nw2 : nwm -> NW) et debut du cote nord (n1 : NW -> nj1), deja poses ; anneau a helices
+  // (anneau-voie-basse.js --helices / --etage, 11/11/2026) : debut du cote nord nA1 (NW -> nAj1, milieu de NW et de
+  // l'aiguillage UDV en bas, de la convergence UMG aux etages)
+  J('NW', uw - R, VNR); J('nwm', uw - R + R * Math.cos(rad(50)), VNR - R + R * Math.sin(rad(50)));
   rails.push({ id: 'nw2', from: 'nwm', fromCap: 140, to: 'NW', toCap: 180, existing: ring.nw2 });
-  rails.push({ id: 'n1', from: 'NW', fromCap: 180, to: 'nj1', toCap: 180, existing: ring.n1 });
+  if (ring.nA1) {
+    const G = require('./hub-helices.js').geometry(-W / 2 - HG.UE0);
+    J('nAj1', (uw - R + (ring.Uf ? G.U_MRG : G.U_DIV)) / 2, VNR);
+    rails.push({ id: 'nA1', from: 'NW', fromCap: 180, to: 'nAj1', toCap: 180, existing: ring.nA1 });
+  } else {
+    J('nj1', 0, VNR);
+    rails.push({ id: 'n1', from: 'NW', fromCap: 180, to: 'nj1', toCap: 180, existing: ring.n1 });
+  }
   // gare : voies integrees G0 (sortie) .. G5 (entree), vers l'ouest
   const exit = uw + XSTUB - (ent - ENT);
   for (let i = 0; i <= 5; i++) J('G' + i, exit + QUAI * i, VNR);

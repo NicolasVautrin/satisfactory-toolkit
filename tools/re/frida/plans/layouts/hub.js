@@ -65,7 +65,10 @@ const rad = (d) => (d * Math.PI) / 180;
 // Lien 0 (etage du bas) : bout est de l'anneau 0, raccorde aux virages du canyon (reconstruits par ce plan, accroches aux
 // droites gardees canyonS / canyonN). Le lien du bout ouest du dernier anneau garde SEND / NEND en place (a l'etage du bas,
 // les voies XS / XN en repartent) : MS / MN y reviennent par un S de 0,25 m.
-const ECART = 7; // standard de l'utilisateur (« on passe le standard a 7m »)
+// ecart des liens entre anneaux tel que pose : 7 m, standard du 26/10/2026 (« on passe le standard a 7m ») ; le standard
+// est 7,5 m depuis le 28/10/2026 (« on passe le standard d'ecartement a 7.5 », helices : hub-helices.js) : liens a
+// reposer a 7,5 m s'ils sont refaits (garde a 7 tant qu'ils ne le sont pas : verif-plan compare au pose)
+const ECART = 7;
 const LIENS = { 0: { 0: ECART, 1: ECART, 2: ECART, 3: ECART }, 1: { 1: ECART, 2: ECART, 3: ECART }, 2: { 1: ECART, 2: ECART, 3: ECART } };
 // Lignes externes (sud de chaque anneau, est de l'anneau 0 aux etages) : depart et arrivee forment le meme bout d'anneau
 // (quarts de cercle opposes, voies a 6,5 m) ; quarts retrecis pour ECART m entre leurs bouts, droites suivantes en S de
@@ -298,7 +301,18 @@ function plan(o) {
   rail('MN' + RINGS.length, 'NEND', 180, z.id + 'NI', 180); sig('e' + z.id + 'Ni', 'path', 'MN' + RINGS.length, 'to');
   // Prolongement de l'etage bas vers l'ouest jusqu'a u = --ouest (m), en droite, bouts libres (utilisateur, 21/10/2026 :
   // « t'as juste a prolonger l'etage bas »). Les deux voies partent des bouts existants SEND / NEND. Pose : --ouest 2160.
-  if (o.ouest && L.etage === 0) {
+  // Etage 1 aussi, en droite seulement (utilisateur, 10/11/2026 : « prolonge la voie niv 1 jusqu'au bout », jusqu'au bout
+  // de l'etage bas, u 2160 ; gare au-dessus de N266 E53, anneaux d'etage 1 a poser ensuite au-dessus de vbd1 / vbd2).
+  // Etage 1 : double voie au standard de 7,5 m (utilisateur, 10/11/2026 : « le standard c'est 7.5 » ; posee d'abord a
+  // 6,5 m comme l'etage bas, puis refaite) : premier rail en S de (7,5 - VN) / 2 vers l'exterieur depuis SEND / NEND
+  // (bouts inchanges du triage, a VN), puis droite jusqu'a u = --ouest.
+  if (o.ouest && L.etage === 1) {
+    const d = (7.5 - VN) / 2, u0 = joints.SEND[0], u1 = u0 + 58.6;
+    J('XSs', u1, -d); J('XNs', u1, VN + d); J('SEND2', Number(o.ouest), -d); J('NEND2', Number(o.ouest), VN + d);
+    rail('XS0', 'SEND', 0, 'XSs', 0); rail('XN0', 'NEND', 0, 'XNs', 0);
+    straight('XS', 'XSs', 'SEND2', 0);
+    straight('XN', 'XNs', 'NEND2', 0);
+  } else if (o.ouest && L.etage === 0) {
     J('SEND2', Number(o.ouest), 0); J('NEND2', Number(o.ouest), VN);
     straight('XS', 'SEND', 'SEND2', 0);
     straight('XN', 'NEND', 'NEND2', 0);
@@ -318,6 +332,31 @@ function plan(o) {
       rail(k + 's1', k + 'te', -90, k + 'sm', -100); rail(k + 's2', k + 'sm', -100, k + 'se', -90);
       J(k + 'end', ue + Rr - d, Number(o.colonne));
       straight(k + 'c', k + 'se', k + 'end', -90);
+    }
+  }
+  // Etage 1 au-dessus de l'etage bas jusqu'a l'anneau vb (utilisateur, 11/11/2026 : « continue la voie 1 jusqu'a l'anneau
+  // ou je suis toujours au dessus de la voie 0 ») : quart de cercle vers le sud (meme centre que celui du bas, rayons
+  // 17,5 / 25 m pour les voies a -0,5 / 7 m), S de deux arcs de 10 deg jusqu'a la colonne, droite vers le sud, quart de
+  // cercle vers l'ouest jusqu'au raccord est de l'anneau vb (bouts libres). L'etage bas de cette partie a ete repose a
+  // 7,5 m (voie nord deplacee de 1 m) : sa colonne et son virage ouest sont RELEVES EN JEU le 11/11/2026 (rails XSc6, XNc6,
+  // XSu2, XNu2 de hub0) et repris tels quels : colonne en u 2165,16 (voie sud) / 2172,66 (nord) jusqu'a v -510, virage
+  // centre en u 2198,33, bouts en v -543,17 / -535,67.
+  if (o.ouest && o.colonne && L.etage === 1) {
+    const RI1 = 18, ue = Number(o.ouest), vc = -RI1, vt = Number(o.colonne); // centre du quart sud : celui de l'etage bas
+    const COL = { XS: 2165.16, XN: 2172.66 }, CU = 2198.33; // releves en jeu (etage bas), voir ci-dessus
+    for (const [k, from, Rr] of [['XS', 'SEND2', RI1 - 0.5], ['XN', 'NEND2', RI1 + 7]]) {
+      J(k + 'tm', ue + Rr * Math.sin(rad(50)), vc + Rr * Math.cos(rad(50)));
+      J(k + 'te', ue + Rr, vc);
+      rail(k + 't1', from, 0, k + 'tm', -50); rail(k + 't2', k + 'tm', -50, k + 'te', -90);
+      const d = ue + Rr - COL[k], Rs = d / (2 * (1 - Math.cos(rad(10)))), Ls = 2 * Rs * Math.sin(rad(10));
+      J(k + 'sm', ue + Rr - d / 2, vc - Ls / 2); J(k + 'se', COL[k], vc - Ls);
+      rail(k + 's1', k + 'te', -90, k + 'sm', -100); rail(k + 's2', k + 'sm', -100, k + 'se', -90);
+      J(k + 'end', COL[k], vt);
+      straight(k + 'c', k + 'se', k + 'end', -90);
+      const Ru = CU - COL[k];
+      J(k + 'um', CU - Ru * Math.cos(rad(50)), vt - Ru * Math.sin(rad(50)));
+      J(k + 'ue', CU, vt - Ru);
+      rail(k + 'u1', k + 'end', -90, k + 'um', -40); rail(k + 'u2', k + 'um', -40, k + 'ue', 0);
     }
   }
   // Puis vers l'ouest au-dessus de la rangee de fondations du bord sud de la plateforme (relevee en jeu le 21/10/2026, -17 m,

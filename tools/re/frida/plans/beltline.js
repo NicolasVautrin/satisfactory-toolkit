@@ -18,6 +18,8 @@
 //     "end": { "path": "<acteur>", "name": "<connecteur>" },       // facultatif : raccord final
 //     "groundAbove": 15 }                                            // m au-dessus du z du point ou commence la recherche
 //                                                                     //   du sol (en grotte : sous le plafond ; dehors : 100)
+//   Relais en l'air (tracer.js convoyeur, ligne en l'air, 02/11/2026) : { "x", "y", "z", "top", "air": true } : fusionneur a
+//   l'altitude top (FGCDInvalidFloor ignore), sans sol ni poteau, sortie vers le point suivant (comme --forcer-sol).
 //   Point d'ascenseur (tracer.js convoyeur, 27/10/2026) : { "lift": "descente"|"montee", "x", "y" (relais), "top",
 //   "foot", "u" (sens de la ligne), "cols": [{ x, y, zb, zt }] du haut vers le pied, "entry", "exit" } : relais en l'air
 //   (fusionneur, sortie dans le sens u) du cote haut, ascenseurs poses depuis le haut (un ascenseur montant accroche au bout
@@ -92,7 +94,7 @@ function targets(points) {
     let prev = a;
     for (let k = 1; k <= n; k++) {
       const t = k === n && b.lift ? Object.assign({}, b) : { x: a.x + (e.x - a.x) * k / n, y: a.y + (e.y - a.y) * k / n, z: a.z + (e.z - a.z) * k / n, poleHeight: k === n ? b.poleHeight : undefined,
-        top: k === n ? b.top : az != null && b.top != null ? az + (b.top - az) * k / n : undefined };
+        top: k === n ? b.top : az != null && b.top != null ? az + (b.top - az) * k / n : undefined, air: b.air || undefined };
       t.from = { x: prev.x, y: prev.y };
       out.push(t);
       prev = t.lift ? t.exit : t;
@@ -101,6 +103,14 @@ function targets(points) {
   out.forEach((t, k) => { t.ti = k; });
   return out;
 }
+
+// Poteau d'approche d'une montee (dans l'axe du pied, tracer.js) : voisins le long de l'axe seulement, 1 a 3 m plus pres
+// ou plus loin du pied ; un voisin de cote cassait l'axe et le convoyeur vers le pied etait refuse (FGCDConveyorTooSteep :
+// ligne g1 du terminus g, 05/11/2026, poteau pris 6 m de cote)
+function axisVariants(t, u) {
+  return [t].concat([-100, 100, -200, 200, -300].map((d) => ({ x: t.x + d * u.x, y: t.y + d * u.y, z: t.z })));
+}
+const onLiftAxis = (t, nx) => !!(nx && nx.lift === 'montee' && nx.entry && nx.u && Math.abs((t.x - nx.entry.x) * nx.u.y - (t.y - nx.entry.y) * nx.u.x) < 100);
 
 // Bout prevu, puis voisins quand le jeu le refuse (sol en pente, vegetation...) : de cote a 3 et 6 m, puis 5 m en arriere
 function variants(a, t) {
@@ -233,18 +243,36 @@ async function main() {
       continue;
     }
     const last = i === all.length - 1 && line.end;
+    // relais en l'air du traceur (ligne en l'air, sur la mer : tracer.js, 02/11/2026) : fusionneur a l'altitude du
+    // convoyeur, sans sol ni poteau
+    if (t.air && !last) {
+      if (mode === 'check') {
+        const r = await call('build', MERGER, { x: t.x, y: t.y, z: t.top }, 0, { dryRun: true, ignore: ['FGCDInvalidFloor'] });
+        console.log('troncon ' + (state.segments.length + 1) + ' -> relais en l\'air (' + Math.round(t.x / 100) + ', ' + Math.round(t.y / 100) + ') a ' + (t.top / 100).toFixed(1) + ' m : ' + (r.blocking && r.blocking.length ? 'REFUSE a blanc ' + JSON.stringify(r.blocking) : 'accepte a blanc'));
+        return;
+      }
+      if (FOLLOW) await bringPlayer({ x: t.x, y: t.y, z: t.top });
+      from = await airRelay(t, from, all[i + 1], indexed);
+      continue;
+    }
     if (FOLLOW) await bringPlayer(t);
-    let to = null, label = '', lastError = '', topZ = null;
+    let to = null, label = '', lastError = '', topZ = null, noFloor = false;
     const seg = state.segments[state.segments.length - 1];
     const here = seg ? seg.to : line.points[0];
     // sommet du bout precedent : enregistre (troncon ou ascenseur poses par cette version), sinon recalcule
     const hereTop = !seg ? here.z : seg.top != null ? seg.top : poleTop(here, i ? all[i - 1] : {});
-    for (const c of last ? [null] : variants(t.from, t)) {
+    for (const c of last ? [null] : onLiftAxis(t, all[i + 1]) ? axisVariants(t, all[i + 1].u) : variants(t.from, t)) {
       let cand;
       if (last) cand = line.end;
       else {
-        const g = await call('ground', c.x, c.y, t.z + GROUND_ABOVE, t.z - GROUND_BELOW);
-        if (g.z === null) { lastError = 'pas de sol sous (' + Math.round(c.x) + ', ' + Math.round(c.y) + ')'; continue; }
+        // altitude du convoyeur connue (top, tracer.js) : le sol du poteau est sous elle ; la recherche part 1 m sous le
+        // convoyeur (ligne g3 du terminus g, 05/11/2026 : fondations a 22,4-23,4 m au-dessus d'un convoyeur prevu a 17,1 m,
+        // le poteau etait cherche sur la fondation)
+        const zFrom = t.top != null ? Math.min(t.z + GROUND_ABOVE, t.top - 100) : t.z + GROUND_ABOVE;
+        const g = await call('ground', c.x, c.y, zFrom, t.z - GROUND_BELOW);
+        // pas de sol au point lui-meme (trou, eau d'une grotte : soufre de N126, 29/10/2026) : --forcer-sol y pose un
+        // relais en l'air comme pour un sol refuse (les voisins tombent alors sur la paroi ou la foreuse)
+        if (g.z === null) { lastError = 'pas de sol sous (' + Math.round(c.x) + ', ' + Math.round(c.y) + ')'; if (c.x === t.x && c.y === t.y) noFloor = true; continue; }
         cand = { x: c.x, y: c.y, z: g.z };
         // altitude du convoyeur donnee (top, tracer.js) : poteau regle sur le sol trouve (demande 1 m de plus : le jeu
         // le donne 1 m plus court ; 1 a 7 m)
@@ -268,7 +296,7 @@ async function main() {
       topZ = last ? null : cand.top;
       break;
     }
-    if (to === null && FORCE_FLOOR && !last && t.top != null && /FGCDInvalidFloor/.test(lastError)) {
+    if (to === null && FORCE_FLOOR && !last && t.top != null && (noFloor || /FGCDInvalidFloor/.test(lastError))) {
       if (mode === 'check') { console.log('troncon ' + (state.segments.length + 1) + ' : sol refuse, relais en l\'air prevu'); return; }
       from = await airRelay(t, from, all[i + 1], indexed);
       continue;

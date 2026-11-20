@@ -1,0 +1,25 @@
+{
+ "nom": "couloir-puc-m3",
+ "colonnes": [
+  {
+   "x": -85000,
+   "y": -295900,
+   "base": 6700,
+   "dir": {
+    "x": 0,
+    "y": 1
+   },
+   "socle": -11
+  }
+ ],
+ "lignes": [
+  {
+   "id": "beton-3",
+   "etage": 12,
+   "de": "pile:pile-couloir-bande-m3.json",
+   "entree": 0,
+   "sortie": 0,
+   "a": "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_2140470796.Input1"
+  }
+ ]
+}

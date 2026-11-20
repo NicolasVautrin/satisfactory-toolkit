@@ -398,6 +398,93 @@ const PHASES = {
     await link('oleoduc > tete petrole', REC.pipe, A('petrole m-264800'), 'Connection3', MOD['petrole 73200'], 'Connection2');
   },
 
+  // Second puits de petrole (utilisateur, 30/10/2026 : « go pour le petrole » ; lu en jeu : les 2 modules demandent ~780
+  // m3/min, l'oleoduc Mk2 du 26_99 plafonne a 600 ; 5/25 raffineries de residu lourd a sec, carburant dilue et nitro a
+  // l'arret, resine du caoutchouc courte) : gisement pur BP_ResourceNode27_100 (12 163 ; -225 348), libre, extracteur a
+  // 250 % (600 m3/min), sortie au nord ; courant par des poteaux Mk3 en l'air depuis le poteau Mk1 du 26_99.
+  async puitsPetrole2() {
+    const NODE = PREFIX + 'BP_ResourceNode27_100';
+    const at = (await call('pose', NODE)).location;
+    if (!A('puits 27_100')) {
+      const src = await call('streamingSourceAdd', [{ x: at.x, y: at.y, z: at.z + 300 }]);
+      try {
+        for (let t = 0; t < 60; t++) { await new Promise((r) => setTimeout(r, 2000)); if ((await call('streamingSources', {})).every((s) => s.completed)) break; }
+        // sortie au nord : caps essayes dans l'ordre, l'extracteur mal tourne est demonte
+        for (const cap of [180, 0, 90, 270]) {
+          const r = await call('buildAim', 'Recipe_OilPump_C', { x: at.x, y: at.y, z: at.z + 1000 }, at, { dryRun: DRY, scrollRotation: cap, onActor: NODE });
+          report('puits 27_100 (cap ' + cap + ')', r);
+          if (DRY) return;
+          const o = (await call('connections', r.actor))[0];
+          if (o.normal.y < -0.9) { st.actors['puits 27_100'] = r.actor; save(); break; }
+          console.log('   sortie', JSON.stringify(o.normal), '-> demonte');
+          await call('dismantle', r.actor);
+          await new Promise((res) => setTimeout(res, 1500));
+        }
+        if (!A('puits 27_100')) throw new Error('puits 27_100 : aucune orientation ne sort au nord');
+        await call('addShards', A('puits 27_100'), 3);
+        const s = await call('setClock', A('puits 27_100'), 2.5);
+        console.log('   cadence', s.pendingPotential, 'eclats', s.powerShards);
+      } finally {
+        await call('streamingSourceRemove', src);
+      }
+    }
+    // poteaux Mk3 en l'air (-5 m) tous les ~65 m entre le poteau du 26_99 et l'extracteur, cables en chaine
+    const P0 = PREFIX + 'Build_PowerPoleMk1_C_2145600005', p0 = (await call('pose', P0)).location;
+    const n = Math.ceil(Math.hypot(at.x - p0.x, at.y - p0.y) / 6500);
+    const poles = [P0];
+    for (let i = 1; i < n; i++) poles.push(await build('puits 27_100 poteau ' + i, 'Recipe_PowerPoleMk3_C', { x: Math.round(p0.x + (at.x - p0.x) * i / n), y: Math.round(p0.y + (at.y - p0.y) * i / n), z: -500 }, 0));
+    poles.push(A('puits 27_100'));
+    if (DRY) return;
+    for (let i = 1; i < poles.length; i++) {
+      const key = 'cable puits 27_100 ' + i;
+      if (st.links[key]) continue;
+      const w = await call('wire', poles[i - 1], poles[i], {});
+      report(key, w);
+      if (w.built) { st.links[key] = w.actor || true; save(); }
+    }
+  },
+  // Second oleoduc a -9 m : sortie nord du 27_100 -> plein nord le long de x 12 163 (ilot a -14 m, fondations de la voie
+  // basse a -17,5 m dessous) jusqu'a y -294 600 -> est jusqu'a x 48 500 -> montee a +5 m -> bout ouest libre de la ligne
+  // de petrole du module 2 ('petrole 55200', Connection0). Chaque module a sa source (module 1 : oleoduc du 26_99 par
+  // l'est ; module 2 : celui-ci par l'ouest), le couloir x 75 400 les relie. Pompe Mk1 sur la montee.
+  async petrole2() {
+    const M2 = require('./carburant-fusee-m2-state.json').actors;
+    const src = await require('./tracer').loadArea({ x0: 10000, y0: -297000, x1: 56000, y1: -224000 });
+    try {
+      const z = -900, YE = -294600, XF = 53000;
+      const out = DRY && !A('puits 27_100') ? { location: { x: 12163, y: -226000 } } : (await call('connections', A('puits 27_100')))[0];
+      const X0 = Math.round(out.location.x), Y0 = Math.round(out.location.y - 1000);
+      const pts = [['p0', { x: X0, y: Y0, z }, 'Connection2', 'Connection3']];
+      const nN = Math.ceil((Y0 - YE) / 5000);
+      for (let i = 1; i < nN; i++) { const y = Math.round(Y0 + (YE - Y0) * i / nN); pts.push(['n' + y, { x: X0, y, z }, 'Connection2', 'Connection3']); }
+      pts.push(['coin', { x: X0, y: YE, z }, 'Connection2', 'Connection1']);
+      const nE = Math.ceil((48500 - X0) / 5000);
+      for (let i = 1; i <= nE; i++) { const x = Math.round(X0 + (48500 - X0) * i / nE); pts.push(['e' + x, { x, y: YE, z }, 'Connection0', 'Connection1']); }
+      pts.push(['fin', { x: XF, y: YE, z: 500 }, 'Connection0', 'Connection1']);
+      await chaine('petrole2', REC.junction, REC.pipe, pts);
+      await link('puits 27_100 > oleoduc 2', REC.pipe, A('puits 27_100'), 'FGPipeConnectionFactory', A('petrole2 p0'), 'Connection2');
+      await link('oleoduc 2 > module 2', REC.pipe, A('petrole2 fin'), 'Connection1', M2['petrole 55200'], 'Connection0');
+      if (DRY) return;
+      const montee = 'petrole2 ' + pts[pts.length - 2][0] + ' > fin';
+      await pompe('pompe petrole2', 'Recipe_PipelinePump_C', montee, -700, 300);
+      // courant de la pompe : poteau du module 2 le plus proche (100 m)
+      if (A('pompe petrole2') && !st.links['cable pompe petrole2']) {
+        const pp = (await call('pose', A('pompe petrole2'))).location;
+        let best = null;
+        for (const [k, a] of Object.entries(M2).filter(([k]) => /^poteau/.test(k))) {
+          const l = (await call('pose', a)).location, d = Math.hypot(l.x - pp.x, l.y - pp.y, l.z - pp.z);
+          if (d < 10000 && (!best || d < best.d)) best = { k, a, d };
+        }
+        if (!best) throw new Error('pompe petrole2 : aucun poteau du module 2 a moins de 100 m');
+        const w = await call('wire', best.a, A('pompe petrole2'), {});
+        report('cable pompe petrole2 (' + best.k + ', ' + Math.round(best.d / 100) + ' m)', w);
+        if (w.built) { st.links['cable pompe petrole2'] = w.actor || true; save(); }
+      }
+    } finally {
+      await call('streamingSourceRemove', src);
+    }
+  },
+
   async verifie() {
     for (const [key, a] of Object.entries(st.actors)) {
       const conns = await call('connections', a);
@@ -409,6 +496,12 @@ const PHASES = {
 const phase = process.argv[2];
 if (!PHASES[phase]) {
   console.error('usage : node gares-carburant.js <' + Object.keys(PHASES).join('|') + '> [--dry]');
+  process.exit(2);
+}
+// REMPLACE (31/10/2026) : l'azote, le charbon et le petrole des modules passent par le couloir est (couloir-est.js) ;
+// ces phases reposeraient les anciennes lignes (couloir ouest, traversee entre les modules, tuyaux des pompes)
+if (['azote', 'charbon', 'petrole', 'tampons'].includes(phase)) {
+  console.error(phase + ' : remplace par couloir-est.js (couloir est du carburant)');
   process.exit(2);
 }
 PHASES[phase]().then(() => save()).catch((e) => { console.error('ECHEC :', e.message); process.exitCode = 1; });

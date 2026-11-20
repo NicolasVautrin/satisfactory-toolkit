@@ -3,11 +3,12 @@
 // periode s, de l'inventaire de sortie (mOutputInventory), du combustible (mFuelInventory) et du reste de dechets du
 // combustible en cours de chaque centrale ; une ligne par releve dans le journal ; s'arrete au premier seuil atteint (ou a
 // la duree maximale) en disant quelles centrales. L'hote ne traite qu'un appel a la fois : un appel refuse est repris.
-// usage : node veille-dechets.js [seuil=10] [periode_s=120] [duree_max_h=6] [--une-fois]
+// usage : node veille-dechets.js [seuil=10] [periode_s=120] [duree_max_h=6] [--une-fois] [--module=2]
 const fs = require('fs');
 const path = require('path');
 const { call } = require('./client');
-const st = JSON.parse(fs.readFileSync(path.join(__dirname, 'module1-state.json'), 'utf8'));
+const MODULE = Number((process.argv.find((a) => /^--module=/.test(a)) || '--module=1').split('=')[1]);
+const st = JSON.parse(fs.readFileSync(path.join(__dirname, 'module' + MODULE + '-state.json'), 'utf8'));
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const SEUIL = Number(args[0] || 10), PERIODE = Number(args[1] || 120) * 1000, MAX = Number(args[2] || 6) * 3600e3;
 const UNE = process.argv.includes('--une-fois');

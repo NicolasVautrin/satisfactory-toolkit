@@ -9,11 +9,25 @@ L'agent `tools/re/frida/` agit dans le jeu lancé (Satisfactory 1.2, Steam) : il
 
 ## Démarrer
 
-```bash
-cd tools/re/frida
-python -u host.py > <scratchpad>/host.log 2>&1      # en arrière-plan ; prêt quand le log contient "ready"
-curl -s -X POST http://127.0.0.1:8766/shutdown      # arrêt (retire proprement les accroches)
-```
+« Lance l'agent » se fait en quatre appels PowerShell, sans rien d'autre (pas de Monitor, pas d'exploration) :
+
+1. **État du jeu, en un appel** : processus, port de l'hôte, dernière carte chargée.
+   ```powershell
+   Get-Process FactoryGameSteam* -EA SilentlyContinue | Select ProcessName, StartTime; Get-NetTCPConnection -LocalPort 8766 -EA SilentlyContinue | Select State, OwningProcess; Select-String "$env:LOCALAPPDATA\FactoryGame\Saved\Logs\FactoryGame.log" -Pattern 'LoadMap: ' | Select -Last 1
+   ```
+   `Map_Menu` dans la dernière ligne = menu principal : on peut lancer. Une carte de jeu = partie déjà chargée : les étiquettes des gares seraient perdues, demander à l'utilisateur de revenir au menu. Port 8766 occupé = ancien hôte : `curl -s -X POST http://127.0.0.1:8766/shutdown`, ou arrêter sa tâche de fond.
+2. **Hôte en arrière-plan** (outil PowerShell, `run_in_background`) :
+   ```powershell
+   Set-Location C:\Users\nicolasv\satisfactory-toolkit\tools\re\frida; python -u host.py > "<scratchpad>\host.log" 2>&1
+   ```
+3. **Attente du « ready »**, en un appel bloquant d'au plus 30 s :
+   ```powershell
+   $f="<scratchpad>\host.log"; for($i=0;$i -lt 60;$i++){ if((Test-Path $f) -and (Select-String $f 'ready|Error|Traceback' -Quiet)){break}; Start-Sleep -Milliseconds 500 }; Get-Content $f -Tail 3
+   ```
+   Vérifier `tagsSaveGame: true` dans la ligne `pump`, puis dire à l'utilisateur de charger sa partie.
+4. **Après le chargement** (l'utilisateur le signale) : `node plans/moniteurs.js` (fenêtres des moniteurs à 10 min), puis les veilles en cours (déchets des modules, déraillements).
+
+Arrêt : `curl -s -X POST http://127.0.0.1:8766/shutdown` (retire proprement les accroches). Quand le jeu se ferme, le script Frida est détruit (« script has been destroyed ») : il faut relancer l'hôte au prochain démarrage du jeu, depuis l'étape 1.
 
 - L'agent est formé de `ue.js`, `pump.js` et `game.js`, concaténés. Relancer l'hôte après toute modification de ces fichiers.
 - À son démarrage, l'agent fait sauvegarder les étiquettes Unreal des acteurs (`tagsSaveGame: true` dans le log), qui notent ce qu'une gare charge ou reçoit. **Lancer l'agent avant de charger une partie**, sinon ces étiquettes sont perdues : voir `references/commandes.md`, section Étiquettes.
@@ -39,14 +53,26 @@ Ces règles viennent de l'utilisateur ou d'incidents réels. La raison suit chaq
   4. retirer les sources (`streamingSourceRemove`).
 
   `tracer.js` le fait seul. Un relevé loin du joueur sans streaming ne voit pas les rochers : il ne prouve jamais l'absence d'obstacle. Le 27/10/2026, j'ai conclu « rien au-dessus de l'eau » dans un chenal traversé par des arches. L'utilisateur : « pour ça tu as le streaming, je devrais pas avoir à te le rappeler ».
-- **Contrôler après chaque pose, puis dire ce qui est vérifié et ce qui est déduit.** Le jeu peut construire sans raccorder, sans erreur. Contrôles : `verif-plan.js` pour les voies, `fg.js rails`, `fg.js call power <acteur>` pour le courant, recensement des bâtiments.
+- **Contrôler après chaque pose, puis dire ce qui est vérifié et ce qui est déduit.** Le jeu peut construire sans raccorder, sans erreur. Un raccord pris ne prouve pas la géométrie : l'outil inscrit les raccords de force. Contrôler aussi les hauteurs des bouts (ascenseurs posés à l'envers, 13/11/2026, « t'as complètement foiré le trieur »). Contrôles : `verif-plan.js` pour les voies, `fg.js rails`, `fg.js call power <acteur>` pour le courant, recensement des bâtiments.
+- **Mesurer un débit seulement dans des conditions qui le rendent fiable**, posées avant de lancer la mesure. Un moniteur ne mesure que ce qui passe : si quelque chose bloque en aval, il mesure ce blocage. Utilisateur, 13/11/2026 : « tu peux pas faire de mesure si les tampons sont pleins », puis « tu dois être capable de comprendre les conditions à atteindre pour obtenir des mesures fiables ». Conditions à tenir sur toute la fenêtre :
+  - **aval libre** : aucun tampon ni quai plein entre le moniteur et la consommation. Garder les tampons sous un seuil qui laisse la place de ce qui arrive entre deux relevés, par exemple 3 000 sur 4 800 avec des relevés toutes les 30 s (`removeItems`, avec l'accord de l'utilisateur) ;
+  - **source pleine** quand on mesure ce qu'une tournée peut porter : tampon de chargement plein ;
+  - **fenêtre plus longue que le cycle** : un train livre par à-coups, la fenêtre doit couvrir une dizaine de passages (30 min pour une tournée de 3 ou 4 trains). Sur 10 min, un train de plus ou de moins déplace le chiffre de 20 à 30 % ;
+  - **lecture une fenêtre entière après le dernier changement** : vidange, réglage, pose sur la ligne ;
+  - **savoir ce que voit le moniteur** : son convoyeur (`mConveyorBase`), ce qui entre et sort entre la source et lui. Au q1 de N211 O143, j'ai pris pour des sorties de quai des moniteurs posés entre le trieur du caterium et celui du soufre ;
+  - **contrôler le moniteur par un bilan** : entrées = sorties + variation des stocks + retraits ;
+  - **convoyeur de 3 m au moins sous un moniteur** : le moniteur mesure à 2,4 m du début de son convoyeur (`mOffsetAlongConveyor` 240 uu). Essai du 13/11, 10 min, tampon non plein : sur 3 m, 583/min pour 584/min sur la file en amont ; sur 2 m, 16/min pour 582/min ;
+  - **fenêtre de 10 min sur tout moniteur posé**, sans attendre qu'on le demande (« je devrais pas avoir à te le dire », 13/11). `client.js` la règle à chaque pose de moniteur. Le jeu la remet à 60 s quand un convoyeur de la ligne est posé ou démonté : après un chantier sur une ligne mesurée, relancer `node plans/moniteurs.js`.
+
+  Les relevés du 13/11 à 09:36 et 10:23 ont été faits tampons pleins : ils mesuraient ce que la consommation reprenait, pas ce que le quai livrait.
 - **Aucune adresse ni décalage du binaire écrit en dur** : l'agent doit survivre à une mise à jour du jeu. Ghidra (serveur MCP sur le port 13338, projet `C:\Users\nicolasv\ghidra-projects\satisfactory_cl513885`) sert à **lire** le code du jeu, jamais à fournir une adresse.
 - **Lire en jeu** ce qui s'y lit (recettes, positions, connecteurs, gisements), plutôt que `gameData.json` ou `mapObjects.json`.
 - **Les constructions sont gratuites**, par choix de l'utilisateur : le coût n'est pas prélevé.
 - **Pas de capture d'écran** sans demande de l'utilisateur.
 
 Règles de jeu de l'utilisateur, détaillées dans la mémoire du projet :
-- foreuses, pressuriseurs et générateurs toujours à 250 % ; extracteurs d'eau à 100 % (120 m³/min) ;
+- **cadences : 250 % seulement pour les foreuses, les pressuriseurs de puits et les générateurs électriques ; TOUTES les machines de production (constructeurs, raffineries, mélangeurs, fonderies, assembleuses, fabricants…) et les extracteurs d'eau à 100 %**. Dimensionner un atelier à 100 % (9 constructeurs pour 180 tôles/min). Rappelé plusieurs fois par l'utilisateur ; `client.js` refuse `setClock` au-delà de 100 % sur les autres machines ;
+- **productivité attendue à 250 %** (utilisateur, 16/11/2026 : « note une fois pour toutes ») : débit qui arrive / (débit de la recette à 100 % × 2,5). Une machine dimensionnée à 250 % (foreuse, centrale) tourne vers 100 %. Une machine passée à 250 % par exception dans une filière dimensionnée à 100 % (filière plutonium du nucléaire : cellules, barres, accélérateurs, retraitement) tourne vers 40 % ; les 33 à 36 % relevés le 16/11/2026 sont son régime normal, pas une panne ;
 - ne jamais arrêter la chaîne d'approvisionnement des centrales ;
 - pas de convoyeur sous l'eau ;
 - voies à 10 % de pente au plus, sauf raccords de gare et hélices ;
@@ -82,6 +108,23 @@ node fg.js call <fonction> [arg...]                            # appel brut d'un
 ```
 
 Pour les scripts, `require('./plans/client.js').call(<rpc>, ...args)` appelle l'hôte directement.
+
+## Lire l'usine : la base d'abord, pas le jeu
+
+L'état de l'usine se lit dans la base `plans/cache/usine.sqlite`, pas par des `scan` / `connections` / `dump` en jeu. La base contient les pièces, leurs raccords, les réseaux et les circuits. `node base.js suivre` la tient à jour en continu ; vérifier qu'elle tourne. Le jeu ne sert qu'à construire et à relire ce que la base marque « à vérifier » : contenus, débits.
+
+L'utilisateur, le 12/11/2026, à propos d'un répartiteur qu'il venait de poser : « c'est pas la procédure, normalement ces pièces sont en base ».
+
+```bash
+node base.js etat                                  # releve, suivi (dernier passage), pieces retirees a traiter
+node base.js joueur [--minutes n] [--classe motif] # ce que l'utilisateur vient de poser a la main (sans plan:) ou de retirer :
+                                                   #   position, cap, etiquettes, raccords ; « regarde comment j'ai fait »
+node base.js a-traiter | traite <piece...>         # pieces retirees : etats et etiquettes a reporter
+node reseau.js [<piece>]                           # reseau d'une piece (sans piece : la piece visee), feuilles et bilan
+node registre.js ...                               # reseaux nommes (nommer, voir, verifier)
+```
+
+Relevés de relief, de rochers et de bâtiments pour un tracé : toujours avec la base géographique, `TRACER_AGENT=geo` devant `tracer.js` (carte, coupe, convoyeur, rail) et devant tout script qui relève via `tracer.js` (`routeur-air.js`, axe de `pile-convoyeurs.js`). L'agent du jeu reste le défaut de `tracer.js` : une carte de 1,2 km a pris plus de 10 min en jeu, contre 47 s avec la base.
 
 ## Où trouver le détail
 

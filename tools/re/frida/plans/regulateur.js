@@ -3,14 +3,15 @@
 // ne pas avoir a le refaire ? ») : le regulateur tourne dans le jeu des le demarrage de l'agent (game.js, lineRegTick et
 // accroche de AFGTrain::OnDocked) et n'occupe pas l'hote. Il regule les trains dont l'horaire passe par une gare
 // etiquetee « regulation », groupes par horaire. Boucle = somme des trajets moyens (10 dernieres mesures, gardees en
-// etiquettes « trajet > <gare suivante> : ... » sur la gare de depart), sans les arrets ; intervalle = boucle / nombre
+// etiquettes « trajet > <gare suivante> : ... » sur la gare de depart), sans les arrets ni les trajets d'un train qui a
+// pu attendre derriere un train retenu a la gare d'arrivee (non mesures) ; intervalle = boucle / nombre
 // de trains ; a chaque gare, un train arrive moins d'un intervalle apres le depart du precedent y est retenu jusqu'a cet
 // intervalle. Etiquettes sauvegardees avec la partie : rien a relancer.
 // Charge (utilisateur : « est-ce que tu es capable de determiner si une tournee necessite un train supplementaire et a
 // contrario si une ligne n'est pas consommee ? ») : a chaque arrivee et depart, remplissage des wagons et du stock de
 // chaque quai ; diagnostic par quai sur les derniers passages. Gare de chargement : il manque un train (trains arrives
 // vides, partis pleins, du stock reste au quai), ligne pas alimentee (trains partis vides), trains arrives deja pleins
-// (ligne pas consommee au dechargement). Gare de dechargement : ligne pas consommee (quai plein ou trains repartis
+// ou en partie charges (ligne pas consommee au dechargement). Gare de dechargement : ligne pas consommee (quai plein ou trains repartis
 // charges), rien n'arrive. Un arret de 0,1 s veut dire « rien a transferer » : wagons vides ET rien a charger, ou
 // wagons pleins ET quai de dechargement plein.
 //

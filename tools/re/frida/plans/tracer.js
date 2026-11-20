@@ -22,6 +22,7 @@
 //
 // node tracer.js rail --de x,y,z@cap --a x,y,z@cap --nom <nom> [--double] [--largeur m] [--hauteur m] [--marge m]
 //   [--pente %] [--pente-max %] [--ignore acteur,acteur] [--aller-de <rail>.<connecteur>] [--retour-a <rail>.<connecteur>]
+//   [--virage k] (cout d'un virage par 10 deg et par pas de 16 m, 0,03 par defaut : plus haut, des droites plus longues)
 //   [--arrivee-a <rail>.<connecteur>] (voie simple : le dernier rail s'y accroche, ex. aiguillage sur une ligne existante)
 // node tracer.js valider <nom>    balayage du gabarit le long du trace (pres du joueur seulement pour les batiments)
 // node tracer.js controler <nom>  trace dessine a la main : relief, obstacles et rayon avec le modele de la recherche
@@ -36,6 +37,9 @@
 //   quelconque (« grandes lignes droites sans escaliers, mais en suivant les vallees ») ; poteaux tous les 40 m au plus,
 //   pente de 30 deg au plus entre deux poteaux, convoyeur degage du relief entre eux ; jamais sous l'eau. Sortie :
 //   plans/traces/<nom>-ligne.json, fichier de ligne de beltline.js (node beltline.js <fichier> build).
+//   Sans ligne au sol (mer, grille fermee), ou avec --aerien : ligne en l'air (02/11/2026), a plat a une altitude Z sur des
+//   relais en l'air tous les 40 m au plus et a chaque coude, ascenseurs au depart et a l'arrivee ; Z essayee depuis la
+//   hauteur des connecteurs, par pas de 4 m. Points { air: true, top } du fichier de ligne : relais poses par beltline.
 // node tracer.js diag-convoyeur --de <acteur>.<connecteur> [--poteau m] [--marge m] [--releve m] [--sortie <connecteur>]
 //   ligne deja posee, suivie depuis --de et rejouee dans le modele de la recherche : ou et pourquoi la grille la refuse
 // node tracer.js coupe --de x,y|<acteur> --a x,y|<acteur> [--pas m] [--dz m] | coupe --ligne traces/<nom>-ligne.json
@@ -54,10 +58,13 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { call } = require('./client');
+// agent : celui du jeu, ou l'agent geographique (TRACER_AGENT=geo : relief, rochers et balayages calcules hors du jeu sur
+// les maillages du jeu, geo-agent.js ; batiments et connecteurs toujours lus en jeu), avec son propre cache
+const GEO = process.env.TRACER_AGENT === 'geo';
+const { call } = require(GEO ? './geo-agent' : './client');
 const clearance = require('../../../../data/clearanceData.json');
 
-const CACHE = path.join(__dirname, 'cache');
+const CACHE = path.join(__dirname, 'cache', GEO ? 'geo' : '');
 const TRACES = path.join(__dirname, 'traces');
 const STEP = 1600; // pas de la recherche (uu)
 const TURNS = [0, 10, -10, 20, -20, 30, -30]; // virage par pas (deg)
@@ -85,21 +92,22 @@ async function relief(box, step) {
   const x0 = Math.floor(box.x0 / step) * step, y0 = Math.floor(box.y0 / step) * step;
   const nx = Math.ceil((box.x1 - x0) / step) + 1, ny = Math.ceil((box.y1 - y0) / step) + 1;
   fs.mkdirSync(CACHE, { recursive: true });
-  // relief8 : maille rejetee resondee depuis une voisine d'un autre niveau ; relief7 : voisines d'un surplomb atteintes a 2,
+  // relief9 : zone attendue jusqu'a la fin de son chargement (relief8 et avant : coupe a 2 min, rochers manquants sur les
+  // grandes zones) ; relief8 : maille rejetee resondee depuis une voisine d'un autre niveau ; relief7 : voisines d'un surplomb atteintes a 2,
   // 6 ou 12 m (relief6 : a 2 m) ; relief6 : voisines d'un surplomb fermees
   // d'un cote sondees depuis les autres ; relief5 : surplombs au-dessus d'un sol
   // rocheux (relief4 : sous le seul relief nu, Landscape) ; relief4 : zone chargee par des sources de streaming (relief3 et
   // avant : rochers seulement pres du joueur ; relief3 : surplombs etendus sous les arches larges ; relief2 : leurs bords
   // seulement ; relief_ : aucun surplomb)
-  const file = path.join(CACHE, `relief8_${x0}_${y0}_${nx}_${ny}_${step}.json`);
+  const file = path.join(CACHE, `relief9_${x0}_${y0}_${nx}_${ny}_${step}.json`);
   if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
   const sources = await loadArea({ x0, y0, x1: x0 + (nx - 1) * step, y1: y0 + (ny - 1) * step });
   try {
     const z = [], skipped = {};
-    const rows = Math.max(1, Math.floor(3000 / nx));
+    const rows = GEO ? ny : Math.max(1, Math.floor(3000 / nx)); // agent geographique : un seul appel, partage entre ses fils
     for (let j = 0; j < ny; j += rows) {
       const r = await call('relief', x0, y0 + j * step, nx, Math.min(rows, ny - j), step, 40000, -10000);
-      z.push(...r.z);
+      for (const v of r.z) z.push(v); // pas de push(...) : un releve geographique arrive d'un seul paquet (pile depassee)
       for (const [k, v] of Object.entries(r.skipped)) skipped[k] = (skipped[k] || 0) + v;
       process.stdout.write('\rrelief ' + Math.min(ny, j + rows) + '/' + ny + ' rangees');
     }
@@ -119,22 +127,27 @@ async function relief(box, step) {
 // les seules mailles accidentees (coins ecartes de plus de 1,5 m, ou sans sol). Grille rendue au pas fin : un point fin
 // non releve prend le plus haut des coins de sa maille grossiere (prudent, comme hAt). Surplombs sondes ensuite sur la
 // grille fine. Meme forme que relief() : { x0, y0, nx, ny, step, z, skipped, over }.
-async function reliefMulti(box, coarse, fine) {
+// Base geographique, opts.roches : sont aussi affinees toutes les mailles que touche l'emprise d'un rocher (bornes de ses
+// maillages : son niveau de detail le plus grossier), points fins sur les maillages detailles (lod0) ; utilisateur,
+// 11/11/2026 : « fais affiner la recherche avec les LOD autour des rochers » (une falaise entre deux points de la grille
+// de 4 m frolait le gabarit d'une voie d'essai, vue seulement au controle)
+async function reliefMulti(box, coarse, fine, opts) {
   const k = Math.round(coarse / fine);
   if (k < 2 || k * fine !== coarse) return relief(box, fine);
   const x0 = Math.floor(box.x0 / coarse) * coarse, y0 = Math.floor(box.y0 / coarse) * coarse;
   const cx = Math.ceil((box.x1 - x0) / coarse) + 1, cy = Math.ceil((box.y1 - y0) / coarse) + 1;
   fs.mkdirSync(CACHE, { recursive: true });
-  const file = path.join(CACHE, `relief8m_${x0}_${y0}_${cx}_${cy}_${coarse}_${fine}.json`);
+  const parRoches = GEO && opts && opts.roches;
+  const file = path.join(CACHE, `relief9m${parRoches ? 'r' : ''}_${x0}_${y0}_${cx}_${cy}_${coarse}_${fine}.json`);
   if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
   const sources = await loadArea({ x0, y0, x1: x0 + (cx - 1) * coarse, y1: y0 + (cy - 1) * coarse });
   try {
     const t0 = Date.now();
     const C = [], skipped = {};
-    const rows = Math.max(1, Math.floor(3000 / cx));
+    const rows = GEO ? cy : Math.max(1, Math.floor(3000 / cx));
     for (let j = 0; j < cy; j += rows) {
       const r = await call('relief', x0, y0 + j * coarse, cx, Math.min(rows, cy - j), coarse, 40000, -10000);
-      C.push(...r.z);
+      for (const v of r.z) C.push(v);
       for (const [kk, v] of Object.entries(r.skipped)) skipped[kk] = (skipped[kk] || 0) + v;
       process.stdout.write('\rrelief grossier ' + Math.min(cy, j + rows) + '/' + cy + ' rangees');
     }
@@ -142,13 +155,14 @@ async function reliefMulti(box, coarse, fine) {
     const nx = (cx - 1) * k + 1, ny = (cy - 1) * k + 1;
     const z = new Array(nx * ny).fill(undefined);
     for (let j = 0; j < cy; j++) for (let i = 0; i < cx; i++) z[j * k * nx + i * k] = C[j * cx + i];
-    // mailles grossieres accidentees : leurs points fins sont releves
+    // mailles grossieres accidentees (ou sous l'emprise d'un rocher) : leurs points fins sont releves
+    const roches = parRoches ? new Set(await call('rochesMasque', x0, y0, cx, cy, coarse)) : null;
     const want = new Set();
     let rough = 0;
     for (let j = 0; j < cy - 1; j++) for (let i = 0; i < cx - 1; i++) {
       const q = [C[j * cx + i], C[j * cx + i + 1], C[(j + 1) * cx + i], C[(j + 1) * cx + i + 1]];
       const ok = q.filter((v) => v !== null);
-      if (ok.length === 4 && Math.max(...ok) - Math.min(...ok) <= 150) continue;
+      if (!(roches && roches.has(j * cx + i)) && ok.length === 4 && Math.max(...ok) - Math.min(...ok) <= 150) continue;
       rough++;
       for (let b = 0; b <= k; b++) for (let a = 0; a <= k; a++) {
         if ((a === 0 || a === k) && (b === 0 || b === k)) continue; // coins : deja releves
@@ -156,8 +170,9 @@ async function reliefMulti(box, coarse, fine) {
       }
     }
     const idx = [...want];
-    for (let n = 0; n < idx.length; n += 3000) {
-      const part = idx.slice(n, n + 3000);
+    const LOT = GEO ? Math.max(1, idx.length) : 3000;
+    for (let n = 0; n < idx.length; n += LOT) {
+      const part = idx.slice(n, n + LOT);
       const r = await call('reliefPoints', part.map((q) => ({ x: x0 + (q % nx) * fine, y: y0 + Math.floor(q / nx) * fine })), 40000, -10000);
       part.forEach((q, m) => { z[q] = r.z[m]; });
       for (const [kk, v] of Object.entries(r.skipped)) skipped[kk] = (skipped[kk] || 0) + v;
@@ -189,6 +204,7 @@ async function reliefMulti(box, coarse, fine) {
 // de 300 m au plus (tout point a moins de 212 m d'une source), attente de la fin du chargement, puis 3 s pour les
 // collisions. Rend les chemins des sources, a retirer apres le releve.
 async function loadArea(box) {
+  if (GEO) return []; // agent geographique : tout est deja la
   const SP = 30000;
   const nx = Math.max(1, Math.ceil((box.x1 - box.x0) / SP)), ny = Math.max(1, Math.ceil((box.y1 - box.y0) / SP));
   const pts = [];
@@ -200,7 +216,12 @@ async function loadArea(box) {
   for (;;) {
     const st = (await call('streamingSources')).filter((s) => paths.includes(s.path));
     if (st.length && st.every((s) => s.completed)) break;
-    if (Date.now() - t0 > 120000) { console.log('ATTENTION : chargement de la zone pas fini apres 2 min'); break; }
+    // 54 sources (zone de 1,5 x 2,6 km) : 278 s. Coupe a 2 min avant le 01/11/2026 : le releve partait sans les rochers
+    // (sol 12 a 16 m sous les releves locaux), et la recherche du troncon gare de la bauxite -> N126 passait dans deux
+    if (Date.now() - t0 > 900000) {
+      await call('streamingSourceRemove', paths);
+      throw new Error('chargement de la zone pas fini apres 15 min (' + paths.length + ' sources de streaming)');
+    }
     await new Promise((r) => setTimeout(r, 1000));
   }
   await new Promise((r) => setTimeout(r, 3000));
@@ -378,9 +399,12 @@ function hBil(R, x, y) {
 
 // --- obstacles construits -----------------------------------------------------------------------------------------------
 const SPLINE = [[/RailroadTrack/, 300, 150], [/ConveyorBelt/, 100, 100], [/Pipeline(?!Support|Pump|Junction)/, 100, 100]];
+// Machines dont la boite souple (cheminee, echappement) est un obstacle pour un convoyeur (data/clearanceData.json : 0,4 a
+// 2,5 m de cote) ; les autres boites souples (pieces de structure, logistique, poteaux) ne le sont pas
+const SOFT_MACHINES = /Assembler|Blender|Constructor|Foundry|Generator|HadronCollider|Manufacturer|Miner|OilRefinery|QuantumEncoder|Smelter|TruckStation/;
 // Obstacles construits de la zone, mis en cache une heure (plans/cache/obstacles_*.json ; --frais pour relire le jeu)
 async function obstacles(box, ignore) {
-  const file = path.join(CACHE, `obstacles_${Math.round(box.x0)}_${Math.round(box.y0)}_${Math.round(box.x1)}_${Math.round(box.y1)}.json`);
+  const file = path.join(CACHE, `obstacles2_${Math.round(box.x0)}_${Math.round(box.y0)}_${Math.round(box.x1)}_${Math.round(box.y1)}.json`);
   let all;
   if (!flag('frais') && fs.existsSync(file) && Date.now() - fs.statSync(file).mtimeMs < 3600e3) all = JSON.parse(fs.readFileSync(file, 'utf8'));
   else {
@@ -393,7 +417,10 @@ async function obstacles(box, ignore) {
 
 async function readObstacles(box) {
   const c = { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2, z: 0 };
-  const radius = Math.hypot(box.x1 - box.x0, box.y1 - box.y0) / 2 + 3000;
+  // scan = distance en 3D depuis le niveau 0 : rayon etendu de 600 m en hauteur, puis tri en plan (inBox). Avant le
+  // 12/11/2026, rayon = demi-diagonale + 30 m : une petite zone oubliait tout ce qui est en hauteur (croix du soufre a
+  // 95 m absente d'une zone de 26 x 75 m)
+  const radius = Math.hypot(Math.hypot(box.x1 - box.x0, box.y1 - box.y0) / 2 + 3000, 60000);
   const inBox = (p, m = 3000) => p.x > box.x0 - m && p.x < box.x1 + m && p.y > box.y0 - m && p.y < box.y1 + m;
   const out = [];
   const items = (await call('scan', 'FGBuildable', { x: c.x, y: c.y, z: 0 }, radius, 20000, {})).items;
@@ -426,7 +453,10 @@ async function readObstacles(box) {
     const cl = clearance[cls];
     if (!cl) continue;
     for (const b of cl.boxes) {
-      if (b.type === 'CT_Soft') continue;
+      // boites souples ignorees (fondations, murs, abords des repartiteurs : on y passe), sauf les cheminees des machines,
+      // ou le jeu refuse un convoyeur (FGCDEncroachingSoftClearance : ligne de caoutchouc du bloc 2 a 5 m au-dessus d'une
+      // raffinerie posee a -17 m, cheminee de 4 a 5,8 m, 02/11/2026)
+      if (b.type === 'CT_Soft' && !SOFT_MACHINES.test(cls)) continue;
       const t = (b.relativeTransform && b.relativeTransform.translation) || { x: 0, y: 0, z: 0 };
       const lc = { x: (b.min.x + b.max.x) / 2 + t.x, y: (b.min.y + b.max.y) / 2 + t.y, z: (b.min.z + b.max.z) / 2 + t.z };
       const a = rad(it.yaw || 0);
@@ -493,7 +523,12 @@ function hitColumn(W, x, y, zb, zt, zRail) {
       const lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
       if (Math.abs(lx) <= o.h.x + 50 && Math.abs(ly) <= o.h.y + 50 && zt >= o.c.z - o.h.z && zb <= o.c.z + o.h.z) return o.what;
     } else {
-      for (const z of [zb, (zb + zt) / 2, zt]) {
+      // une hauteur par metre de la colonne : sur une colonne haute (poteaux d'une pile, 40 m), trois hauteurs laissaient
+      // passer un convoyeur qui la traverse entre deux (ligne des barres du module 2 a 65 m, controle du 30/10/2026)
+      const zs = [];
+      for (let z = zb; z < zt; z += 100) zs.push(z);
+      zs.push(zt);
+      for (const z of zs) {
         const ab = { x: o.b.x - o.a.x, y: o.b.y - o.a.y, z: o.b.z - o.a.z };
         const L2 = ab.x * ab.x + ab.y * ab.y + ab.z * ab.z || 1;
         const t = Math.max(0, Math.min(1, ((x - o.a.x) * ab.x + (y - o.a.y) * ab.y + (z - o.a.z) * ab.z) / L2));
@@ -592,7 +627,9 @@ const less = (p, q) => p.f < q.f || (p.f === q.f && p.seq < q.seq);
 // arrivee par un rail du jeu (Hermite) vers la pose exacte, de pente au plus g + 1 point. null si aucun.
 function astar(W, from, to, o, g, stats) {
   const prof = profile(from, to, g);
-  const cost = (len, dth) => len * (1 + (0.03 * Math.abs(dth)) / 10);
+  // cout d'un virage par 10 deg et par pas (--virage, 0,03 par defaut) : plus cher, des droites plus longues
+  // (utilisateur, 01/11/2026 : « redessine en lignes droites » ; a 0,03, 520 deg de virage en trop sur n126-bauxite)
+  const cost = (len, dth) => len * (1 + (o.virage * Math.abs(dth)) / 10);
   const h = (n) => 1.3 * Math.hypot(to.x - n.x, to.y - n.y);
   const key = (n) => Math.round(n.x / 400) + ',' + Math.round(n.y / 400) + ',' + Math.round(norm360(n.cap));
   let seq = 0;
@@ -1146,12 +1183,16 @@ function beltSearch(W, srcs, g, H, stats, via = []) {
     const L = n.lift;
     if (!L) { if (n.air === null) pieces[pieces.length - 1].push(p); return; }
     const u = L.u, F = L.cols[L.cols.length - 1], cur = pieces[pieces.length - 1];
+    // poteau impose dans l'axe du pied, 6 m avant (montee) ou apres (descente), a la hauteur du pied (le convoyeur est pose
+    // ~1,5 m au-dessus de z : 1 m de pente sur 6 m) : sans lui, le dernier troncon pouvait arriver au pied a 45 deg sur
+    // quelques metres, S refuse (FGCDConveyorTooSteep : ligne g3 du terminus g, 05/11/2026, poteau a 4 m de cote du pied)
+    const axis = (s) => ({ x: F.x + s * 600 * u.x, y: F.y + s * 600 * u.y, z: L.foot, keep: true });
     if (L.kind === 'descente') {
       cur.push({ x: L.relay.x - 100 * u.x, y: L.relay.y - 100 * u.y, z: L.top, anchor: true, u });
-      pieces.push([{ x: F.x, y: F.y, z: L.foot, anchor: true, exit: true, u }]);
+      pieces.push([{ x: F.x, y: F.y, z: L.foot, anchor: true, exit: true, u }, axis(1)]);
     } else {
       cur.pop(); // maille du pied : la ligne y arrive par le connecteur du pied
-      cur.push({ x: F.x, y: F.y, z: L.foot, anchor: true, u });
+      cur.push(axis(-1), { x: F.x, y: F.y, z: L.foot, anchor: true, u });
       pieces.push([{ x: L.relay.x + 100 * u.x, y: L.relay.y + 100 * u.y, z: L.top, anchor: true, exit: true, u }, p]);
     }
     lifts.push(L);
@@ -1189,6 +1230,210 @@ function beltSearch(W, srcs, g, H, stats, via = []) {
   }
   for (const p of out) if (!p.lift) p.h = p.z - p.g;
   return { poles: out, cost: found.c, src: nodes[0].src };
+}
+
+// --- convoyeur en l'air ------------------------------------------------------------------------------------------------
+// Ligne en l'air (utilisateur, 02/11/2026 : « il faut que ton traceur puisse le faire, on a deja bute la dessus » : trop-plein
+// du caterium vers le nucleaire pose a la main le 01/11/2026 ; caoutchouc du bloc 2 de la petrochimie vers le collecteur du
+// module 2 de carburant : tout sur la mer, « grille fermee », la grille ne pose jamais de poteau dans l'eau). Convoyeur a plat
+// a une altitude Z sur des relais en l'air (fusionneurs poses sans sol, FGCDInvalidFloor ignore, comme beltline
+// --forcer-sol) : un relais tous les SPAN au plus et a chaque coude. Au depart et a l'arrivee, ascenseur (montee, descente)
+// quand Z s'ecarte de 4 m ou plus du connecteur, sinon convoyeur en pente douce. A* en grille a l'altitude Z (gabarit libre,
+// relief dessous, au-dessus de la mer), puis lignes droites de cap quelconque.
+
+// Convoyeur a plat a l'altitude z de p a q, au-dessus de la mer : 'mer', 'relief', obstacle touche, ou null
+function airRun(W, p, q, z) {
+  if (z < BELT.SEA + 100) return 'mer';
+  return flatRun(W, p, q, z);
+}
+
+// Ascenseur(s) en l'air de zTop a zFoot (pied libre, sans sol), ligne dans le sens u (unitaire). Montee : la ligne arrive au
+// pied (foot), colonnes vers l'avant jusqu'a la plus haute, relais 4 m au-dela ; descente : relais, colonnes vers l'avant
+// jusqu'au pied. Colonnes de 47 m au plus, 4 m l'une de l'autre (BELT.LIFT), libres de relief et de batiments ; relais libre.
+// { cols (du haut vers le pied), relay, foot } ou { why }
+function airLift(W, kind, foot, u, zTop, zFoot) {
+  const LI = BELT.LIFT, H = zTop - zFoot, n = Math.ceil(H / LI.MAX), ang = Math.atan2(u.y, u.x);
+  if (H < LI.MIN || n > LI.MAXN) return { why: 'hauteur ' + (H / 100).toFixed(1) + ' m' };
+  const s = kind === 'montee' ? 1 : -1, cols = [];
+  for (let k = 0; k < n; k++) {
+    const c = { x: foot.x + s * (n - 1 - k) * LI.GAP * u.x, y: foot.y + s * (n - 1 - k) * LI.GAP * u.y };
+    const zt = zTop - (k * H) / n, zb = zTop - ((k + 1) * H) / n;
+    if (hAt(W.relief, c.x, c.y) > zb - 50) return { why: 'colonne ' + (k + 1) + ' dans le relief' };
+    const hit = beltHitSpan(W, c.x, c.y, zb, zt, ang);
+    if (hit) return { why: 'colonne ' + (k + 1) + ' sur ' + hit };
+    cols.push({ x: Math.round(c.x), y: Math.round(c.y), zb: Math.round(zb), zt: Math.round(zt) });
+  }
+  const relay = { x: cols[0].x + s * LI.GAP * u.x, y: cols[0].y + s * LI.GAP * u.y };
+  if (hAt(W.relief, relay.x, relay.y) > zTop - BELT.CLEAR) return { why: 'relais dans le relief' };
+  const hit = beltHitAt(W, relay.x, relay.y, zTop, ang);
+  if (hit) return { why: 'relais sur ' + hit };
+  return { cols, relay: { x: Math.round(relay.x), y: Math.round(relay.y) }, foot: Math.round(zFoot) };
+}
+
+// A* en grille a l'altitude Z (8 directions, 90 deg au plus par pas, virages penalises) de s (sens su) a g, ou la ligne
+// arrive dans le sens gu ; puis lignes droites (airRun) : de chaque point, le plus loin joignable, a 45 deg au plus du sens
+// des bouts. pre : la recherche vise le point 8 m avant (le dernier troncon est droit, dans l'axe ; sans cela, un coude
+// tombait a 2,9 m du relais de la descente, dans le degagement souple de 4 x 4 m d'un fusionneur : FGCDEncroachingSoftClearance,
+// caoutchouc du bloc 2, 02/11/2026). Points de la ligne { x, y } de s a g compris, ou null
+function airSearch(W, s, su, g0, gu, Z, pre) {
+  const along = (a, b, u) => ((b.x - a.x) * u.x + (b.y - a.y) * u.y) / (Math.hypot(b.x - a.x, b.y - a.y) || 1) >= 0.7;
+  // bouts proches : un seul troncon droit dans le sens des deux bouts, sans grille (fin de la ligne de caoutchouc du bloc 2 :
+  // 26 m du relais 30, tourne au sud-est, au relais de la descente ; la grille et ses 8 m droits faisaient une boucle)
+  if (Math.hypot(g0.x - s.x, g0.y - s.y) <= BELT.SPAN && along(s, g0, su) && along(s, g0, gu) && !airRun(W, s, g0, Z)) return [{ x: s.x, y: s.y }, { x: g0.x, y: g0.y }];
+  const g = pre ? { x: g0.x - 800 * gu.x, y: g0.y - 800 * gu.y } : g0;
+  if (pre && airRun(W, g, g0, Z)) return null;
+  if (pre) pre = g0;
+  const C = BELT.CELL, x0 = W.box.x0, y0 = W.box.y0;
+  const nx = Math.floor((W.box.x1 - x0) / C) + 1, ny = Math.floor((W.box.y1 - y0) / C) + 1;
+  const cell = (p) => [Math.round((p.x - x0) / C), Math.round((p.y - y0) / C)];
+  const pt = (i, j) => ({ x: x0 + i * C, y: y0 + j * C });
+  const inside = (i, j) => i >= 0 && j >= 0 && i < nx && j < ny;
+  const dirOf = (u) => Math.round(((Math.atan2(u.y, u.x) / (Math.PI / 4)) % 8 + 8) % 8) % 8;
+  const fc = new Map();
+  const free = (i, j) => {
+    const k = i * ny + j;
+    if (!fc.has(k)) { const p = pt(i, j); fc.set(k, hAt(W.relief, p.x, p.y) <= Z - BELT.CLEAR && !beltHitAt(W, p.x, p.y, Z, 0) && !beltHitAt(W, p.x, p.y, Z, Math.PI / 2)); }
+    return fc.get(k);
+  };
+  const [si, sj] = cell(s), [gi, gj] = cell(g), gd = dirOf(gu);
+  // st : pas faits dans le sens d (2 au plus). Virage seulement apres 2 pas droits (8 m) : au depart, dans le sens de la
+  // sortie du relais, et entre deux coudes (le premier trace partait vers le nord 4 m apres un relais tourne vers l'ouest :
+  // convoyeur de 4 m tournant de 135 deg, 02/11/2026) ; arrivee par 2 pas droits dans le sens gu
+  const open = new Heap(), best = new Map();
+  let seq = 0, found = null, expanded = 0;
+  const key = (n) => ((n.i * ny + n.j) * 8 + n.d) * 3 + n.st;
+  const push = (n) => { const k = key(n); if (best.has(k) && best.get(k) <= n.c) return; best.set(k, n.c); n.f = n.c + C * Math.hypot(gi - n.i, gj - n.j); n.seq = seq++; open.push(n); };
+  push({ i: si, j: sj, d: dirOf(su), st: 0, c: 0, parent: null });
+  while (open.size) {
+    const n = open.pop();
+    if (n.c > best.get(key(n))) continue;
+    if (n.i === gi && n.j === gj && n.d === gd && n.st >= 2) { found = n; break; }
+    if (++expanded > 600000) break;
+    const a = pt(n.i, n.j);
+    for (const dd of n.st >= 2 ? [-2, -1, 0, 1, 2] : [0]) {
+      const d = (n.d + dd + 8) % 8, [di, dj] = DIRS[d], i = n.i + di, j = n.j + dj;
+      if (!inside(i, j) || !(free(i, j) || (i === gi && j === gj))) continue;
+      const b = pt(i, j), m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      if (hAt(W.relief, m.x, m.y) > Z - BELT.CLEAR || beltHitAt(W, m.x, m.y, Z, Math.atan2(dj, di))) continue;
+      push({ i, j, d, st: dd ? 1 : Math.min(2, n.st + 1), c: n.c + C * Math.hypot(di, dj) + BELT.TURN * Math.abs(dd), parent: n });
+    }
+  }
+  if (!found) return null;
+  const Q = [];
+  for (let n = found; n; n = n.parent) Q.unshift(pt(n.i, n.j));
+  Q[0] = { x: s.x, y: s.y }; Q[Q.length - 1] = { x: g.x, y: g.y };
+  if (pre) Q.push({ x: pre.x, y: pre.y });
+  // lignes droites : la ligne ne s'ecarte pas de plus de BELT.BEND des points qu'elle saute ; depart et arrivee dans l'axe
+  const out = [Q[0]];
+  for (let i = 0; i < Q.length - 1;) {
+    let j = Q.length - 1;
+    for (; j > i + 1; j--) {
+      const dx = Q[j].x - Q[i].x, dy = Q[j].y - Q[i].y, dl = Math.hypot(dx, dy) || 1;
+      if (i === 0 && (dx * su.x + dy * su.y) / dl < 0.7) continue;
+      if (j === Q.length - 1 && (dx * gu.x + dy * gu.y) / dl < 0.7) continue;
+      let bend = 0;
+      for (let k = i + 1; k < j; k++) bend = Math.max(bend, Math.abs((Q[k].x - Q[i].x) * dy - (Q[k].y - Q[i].y) * dx) / dl);
+      if (bend <= BELT.BEND && !airRun(W, Q[i], Q[j], Z)) break;
+    }
+    out.push(Q[j]);
+    i = j;
+  }
+  // relais a 6 m l'un de l'autre au moins (degagement souple des fusionneurs) : coude trop proche retire quand la ligne
+  // droite qui le saute passe
+  for (let k = 1; k < out.length - 1; k++) {
+    const short = Math.min(Math.hypot(out[k].x - out[k - 1].x, out[k].y - out[k - 1].y), Math.hypot(out[k + 1].x - out[k].x, out[k + 1].y - out[k].y)) < 600;
+    const ends = (k > 1 || along(out[0], out[2], su)) && (k < out.length - 2 || along(out[k - 1], out[k + 1], gu));
+    if (short && ends && !airRun(W, out[k - 1], out[k + 1], Z)) { out.splice(k, 1); k--; }
+  }
+  // virage a chaque relais : 95 deg au plus (le convoyeur entre par l'arriere du fusionneur ; une boucle de 150 deg sortait
+  // de la grille sur 26 m)
+  for (let k = 1; k < out.length - 1; k++) {
+    const a = Math.atan2(out[k].y - out[k - 1].y, out[k].x - out[k - 1].x), b = Math.atan2(out[k + 1].y - out[k].y, out[k + 1].x - out[k].x);
+    if (Math.abs(((b - a + 3 * Math.PI) % (2 * Math.PI)) - Math.PI) > (95 * Math.PI) / 180) return null;
+  }
+  return out;
+}
+
+// Ligne en l'air du connecteur D au connecteur A : altitudes Z essayees de la hauteur des connecteurs vers le haut, par pas
+// de 4 m (ascenseurs de hauteur entiere en metres depuis le depart) ; retenue : la moins chere (longueur, colonnes
+// d'ascenseur) ; arret des qu'une ligne fait moins de 1,1 fois la distance directe. Relais tous les SPAN au plus et a chaque
+// coude. { pts (points de ligne de beltline : relais { air, top }, ascenseurs), len, Z, cols } ou { why }
+function airPlan(W, D, A) {
+  const LI = BELT.LIFT, zs = D.at.z, ze = A.at.z, su = D.n, gu = { x: -A.n.x, y: -A.n.y };
+  const direct = Math.hypot(A.at.x - D.at.x, A.at.y - D.at.y);
+  const r3 = (p) => ({ x: Math.round(p.x), y: Math.round(p.y), z: Math.round(p.z) });
+  const liftPoint = (kind, L, u, top) => {
+    const F = L.cols[L.cols.length - 1], foot = { x: F.x, y: F.y, z: L.foot };
+    const rIn = { x: L.relay.x - 100 * u.x, y: L.relay.y - 100 * u.y, z: top }, rOut = { x: L.relay.x + 100 * u.x, y: L.relay.y + 100 * u.y, z: top };
+    return { lift: kind, x: L.relay.x, y: L.relay.y, z: Math.round(top), top: Math.round(top), foot: L.foot, u: { x: Math.round(u.x * 1e4) / 1e4, y: Math.round(u.y * 1e4) / 1e4 }, cols: L.cols, entry: r3(kind === 'descente' ? rIn : foot), exit: r3(kind === 'descente' ? foot : rOut) };
+  };
+  const why = [];
+  let best = null;
+  for (let k = 0; k <= 15; k++) {
+    const Z = Math.max(zs, ze) + 400 * k;
+    if (Z < BELT.SEA + 100) continue;
+    // depart : montee au connecteur, ou premier relais a 8 m dans l'axe (pente de 0,25 au plus)
+    let s, up = null, down = null, g;
+    // convoyeurs de bout controles a 1 m des connecteurs, batiment de depart ignore (sa boite deborde devant sa sortie :
+    // tampon du bloc 2, 02/11/2026). Pied d'ascenseur ou relais de bout a la premiere distance qui passe dans l'axe du
+    // connecteur : ligne de resine du module 2 de carburant a 1 m, 12 m devant l'entree du collecteur de caoutchouc
+    const own = D.path.split('.').pop(), Ws = Object.assign({}, W, { near: (x, y) => W.near(x, y).filter((ob) => !String(ob.what).includes(own)) });
+    const d1 = { x: D.at.x + 100 * su.x, y: D.at.y + 100 * su.y }, a1 = { x: A.at.x + 100 * A.n.x, y: A.at.y + 100 * A.n.y };
+    const axis = (E, d) => ({ x: E.at.x + d * E.n.x, y: E.at.y + d * E.n.y });
+    let w0 = null, w1 = null;
+    if (Z - zs >= LI.MIN) {
+      for (const d of [400, 600, 800, 1200, 1600, 2000]) {
+        const L = airLift(Ws, 'montee', axis(D, d), su, Z, zs), w = L.cols ? airRun(Ws, d1, axis(D, d), zs) : L.why;
+        if (!w) { up = L; s = { x: L.relay.x, y: L.relay.y }; break; }
+        w0 = w0 || w;
+      }
+      if (!up) { why.push(Z / 100 + ' m : montee, ' + w0); continue; }
+    } else {
+      for (const d of [800, 1200, 1600]) {
+        const w = (Z - zs) / d > 0.25 ? 'pente' : airRun(Ws, d1, axis(D, d), (zs + Z) / 2);
+        if (!w) { s = axis(D, d); break; }
+        w0 = w0 || w;
+      }
+      if (!s) { why.push(Z / 100 + ' m : depart, ' + w0); continue; }
+    }
+    // arrivee : descente dans l'axe du connecteur (pied a 6 m au moins), ou dernier relais dans l'axe (pente de 0,2 au plus)
+    if (Z - ze >= LI.MIN) {
+      for (const d of [600, 800, 1000, 1200, 1600, 2000, 2400, 3200]) {
+        const L = airLift(W, 'descente', axis(A, d), gu, Z, ze), w = L.cols ? airRun(W, axis(A, d), a1, ze) : L.why;
+        if (!w) { down = L; g = { x: L.relay.x, y: L.relay.y }; break; }
+        w1 = w1 || w;
+      }
+      if (!down) { why.push(Z / 100 + ' m : descente, ' + w1); continue; }
+    } else {
+      for (const d of [1200, 1600, 2000]) {
+        const w = (Z - ze) / d > 0.2 ? 'pente' : airRun(W, axis(A, d), a1, (ze + Z) / 2);
+        if (!w) { g = axis(A, d); break; }
+        w1 = w1 || w;
+      }
+      if (!g) { why.push(Z / 100 + ' m : arrivee, ' + w1); continue; }
+    }
+    const P = airSearch(W, s, su, g, gu, Z, true) || airSearch(W, s, su, g, gu, Z, false);
+    if (!P) { why.push(Z / 100 + ' m : grille fermee'); continue; }
+    // relais : bouts des lignes droites, et tous les SPAN au plus le long de chacune
+    const relays = [];
+    let len = 0;
+    for (let q = 1; q < P.length; q++) {
+      const a = P[q - 1], b = P[q], L = Math.hypot(b.x - a.x, b.y - a.y), n = Math.max(1, Math.ceil(L / BELT.SPAN));
+      len += L;
+      for (let m = q === 1 && !up ? 0 : 1; m <= n; m++) relays.push({ x: a.x + ((b.x - a.x) * m) / n, y: a.y + ((b.y - a.y) * m) / n });
+    }
+    // le relais de la montee (depart, saute ci-dessus) et celui de la descente (arrivee) sont poses avec leurs ascenseurs
+    if (down) relays.pop();
+    const cols = (up ? up.cols.length : 0) + (down ? down.cols.length : 0);
+    const cost = len + LI.COST * cols;
+    const pts = [];
+    if (up) pts.push(liftPoint('montee', up, su, Z));
+    for (const r of relays) pts.push({ x: Math.round(r.x), y: Math.round(r.y), z: Math.round(Z), top: Math.round(Z), air: true });
+    if (down) pts.push(liftPoint('descente', down, gu, Z));
+    if (!best || cost < best.cost) best = { pts, len, Z, cols, cost };
+    if (len <= 1.1 * direct) break;
+  }
+  return best || { why: why.join(', ') };
 }
 
 // Connecteur de convoyeur <acteur>.<connecteur> : { path, name, at, n (normale en plan, unitaire) }
@@ -1282,10 +1527,11 @@ async function traceBelt(Ds, A, o) {
   });
   // une seule recherche depuis tous les departs, a cout nul : le depart retenu decoule du chemin
   const stats = { expanded: 0, hits: {} };
-  const res = beltSearch(W, Ds.map((D, k) => ({ s: starts[k], dir: D.n, start: { z: D.at.z, d: starts[k].d } })), g, H, stats, via);
+  // --aerien : ligne en l'air directement, sans recherche au sol (o.air 'force')
+  const res = o.air === 'force' ? null : beltSearch(W, Ds.map((D, k) => ({ s: starts[k], dir: D.n, start: { z: D.at.z, d: starts[k].d } })), g, H, stats, via);
   // abandon : la limite de noeuds atteinte ne dit pas que la grille est fermee (les deux etaient confondus avant le
   // diagnostic des lignes de calcaire de l'usine de beton, 27/10/2026)
-  const fail = !res || res.fail ? (res ? res.fail : stats.abandon ? 'recherche abandonnee apres ' + stats.expanded + ' noeuds' : 'grille fermee') + ' (obstacles les plus frequents : ' + JSON.stringify(topHits(stats.hits)) + ')' : null;
+  const fail = o.air === 'force' ? 'ligne en l\'air demandee' : !res || res.fail ? (res ? res.fail : stats.abandon ? 'recherche abandonnee apres ' + stats.expanded + ' noeuds' : 'grille fermee') + ' (obstacles les plus frequents : ' + JSON.stringify(topHits(stats.hits)) + ')' : null;
   const k0 = fail ? 0 : res.src;
   const tries = [{ D: Ds[k0], s: starts[k0], W, res, stats, fail, cost: fail ? null : res.cost, lifts: fail ? 0 : res.poles.filter((p) => p.lift).length }];
   // troncons de bout, droits, a pente moyenne de END_SLOPE au plus : un troncon court a bouts horizontaux est une
@@ -1315,6 +1561,30 @@ async function traceBelt(Ds, A, o) {
   };
   let best = null;
   if (!fail) { try { best = Object.assign(tries[0], { poles: finish(tries[0]) }); } catch (e) { tries[0].fail = e.message; } }
+  // pas de ligne au sol (mer, grille fermee) ou --aerien : ligne en l'air (airPlan), une seule sortie de depart
+  if (!best && Ds.length === 1 && o.air !== false) {
+    const D0 = Ds[0], air = airPlan(W, D0, A);
+    if (!air.pts) { tries[0].fail += ' ; en l\'air : ' + air.why; return { best: null, tries, box0 }; }
+    const recipe = o.recette || 'Recipe_ConveyorBeltMk6_C', r3 = (p) => ({ x: Math.round(p.x), y: Math.round(p.y), z: Math.round(p.z) });
+    const line = {
+      recipe,
+      liftRecipe: recipe.replace('ConveyorBelt', 'ConveyorLift'),
+      start: { path: D0.path, name: D0.name },
+      points: [r3(D0.at), ...air.pts, r3(A.at)],
+      groundAbove: 15,
+      releve: { box: box0, step: RS, coarse: RC },
+      end: { path: A.path, name: A.name },
+    };
+    let file = null;
+    if (o.write !== false) {
+      fs.mkdirSync(TRACES, { recursive: true });
+      file = path.join(TRACES, o.nom + '-ligne.json');
+      fs.writeFileSync(file, JSON.stringify(line, null, 1));
+    }
+    const lifts = air.pts.filter((p) => p.lift);
+    console.log('ligne', o.nom, 'en l\'air a', (air.Z / 100).toFixed(1), 'm :', Math.round(air.len / 100), 'm,', air.pts.filter((p) => p.air).length, 'relais' + (lifts.length ? ', ' + lifts.map((p) => p.lift + ' ' + p.cols.length + ' colonne(s)').join(', ') : '') + ', en', Math.round((Date.now() - t0) / 1000), 's' + (file ? ' -> ' + path.relative(__dirname, file) : ''), '(au sol : ' + tries[0].fail + ')');
+    return { best: Object.assign(tries[0], { D: D0, line, file, len: air.len, air: true, lifts: lifts.length }), tries, box0 };
+  }
   if (!best) return { best: null, tries, box0 };
   const { D, poles } = best;
   // fichier de ligne de beltline : depart (connecteur), poteaux (z = sol), point d'approche, raccord final
@@ -1400,7 +1670,7 @@ async function planBelt() {
 
 // Options de traceBelt lues sur la ligne de commande (--poteau, --marge, --releve, --releve-grossier, --recette)
 function beltOpts(o) {
-  return Object.assign({ H: 100 * Number(opt('poteau', 2)), marge: 100 * Number(opt('marge', 60)), RS: Math.round(100 * Number(opt('releve', 4))), RC: Math.round(100 * Number(opt('releve-grossier', 4))), recette: opt('recette', 'Recipe_ConveyorBeltMk6_C') }, o);
+  return Object.assign({ H: 100 * Number(opt('poteau', 2)), marge: 100 * Number(opt('marge', 60)), RS: Math.round(100 * Number(opt('releve', 4))), RC: Math.round(100 * Number(opt('releve-grossier', 4))), recette: opt('recette', 'Recipe_ConveyorBeltMk6_C'), air: flag('aerien') ? 'force' : undefined }, o);
 }
 
 // Ligne posee, suivie vers l'aval depuis le connecteur ref (convoyeurs, ascenseurs, repartiteurs a une seule sortie
@@ -1575,6 +1845,7 @@ async function planRail() {
     penteMax: Number(opt('pente-max', 20)) / 100,
     rmin: 100 * Number(opt('rayon-min', double ? 21.25 : 18)),
     maxExpand: Number(opt('max', 300000)),
+    virage: Number(opt('virage', 0.03)),
   };
   const marge = 100 * Number(opt('marge', 150));
   const box = { x0: Math.min(from.x, to.x) - marge, x1: Math.max(from.x, to.x) + marge, y0: Math.min(from.y, to.y) - marge, y1: Math.max(from.y, to.y) + marge };
@@ -1585,15 +1856,34 @@ async function planRail() {
   for (const [k, ref] of [['aller', opt('aller-de')], ['retour', opt('retour-a')], ['arrivee', opt('arrivee-a')]]) if (ref) { ends[k] = await connector(ref); ignore.add(ends[k].path); }
   const t0 = Date.now();
   const W = { box, width: o.width, height: o.height };
-  W.relief = await relief(box, 400);
+  // base geographique : relief de 4 m ; --fin m : affine sous l'emprise des rochers (essai du 11/11/2026 : les boites des
+  // grandes falaises couvraient toute la zone, 1,35 million de points a 1 m, 502 s au lieu de 25 ; le controle exact
+  // ci-dessous affine, lui, la ou le chemin touche un rocher)
+  W.relief = GEO && opt('fin') ? await reliefMulti(box, 400, Math.round(100 * Number(opt('fin'))), { roches: true }) : await relief(box, 400);
   const obs = await obstacles(box, ignore);
   W.near = index(obs);
-  console.log('releve : relief', W.relief.nx + ' x ' + W.relief.ny, 'mailles de 4 m (traverses :', JSON.stringify(W.relief.skipped) + ') ; obstacles construits', obs.length, '(' + Math.round((Date.now() - t0) / 1000) + ' s)');
+  console.log('releve : relief', W.relief.nx + ' x ' + W.relief.ny, 'mailles de ' + W.relief.step / 100 + ' m (traverses :', JSON.stringify(W.relief.skipped) + ') ; obstacles construits', obs.length, '(' + Math.round((Date.now() - t0) / 1000) + ' s)');
   // depart et arrivee eux-memes libres ?
   for (const [k, p] of [['depart', from], ['arrivee', to]]) { const hh = hitAt(W, p); if (hh) console.log('ATTENTION : ' + k + ' deja dans un obstacle (' + hh + ')'); }
   const t1 = Date.now();
-  const res = search(W, from, to, o);
-  const joints = toRails(res, from, to);
+  let res = search(W, from, to, o);
+  let joints = toRails(res, from, to);
+  // base geographique : gabarit balaye sur les maillages detailles (lod0) le long du trace trouve ; un contact devient un
+  // obstacle (boite de 3 m autour du point touche) et la recherche repart, 6 fois au plus : le modele grossier (grille de
+  // 4 m) sert a chercher, le maillage detaille a affiner la ou le chemin touche un rocher
+  const TOURS = 6;
+  for (let tour = 1; GEO && tour <= TOURS; tour++) {
+    const tc = Date.now();
+    const contacts = await contactsGabarit(joints, o, ignore);
+    console.log('controle exact', tour, ':', contacts.length, 'contact' + (contacts.length > 1 ? 's' : '') + ' (' + ((Date.now() - tc) / 1000).toFixed(1) + ' s)'
+      + (contacts.length ? ' : ' + [...new Set(contacts.map((h) => h.component ? h.component.path.split('.').pop() : '?'))].join(', ') : ''));
+    if (!contacts.length) break;
+    if (tour === TOURS) { console.log('ATTENTION : contacts restants apres ' + TOURS + ' recherches'); break; }
+    for (const h of contacts) obs.push({ kind: 'box', what: 'controle:' + (h.component ? h.component.path.split('.').pop() : 'relief'), yaw: 0, c: { x: h.impact.x, y: h.impact.y, z: h.impact.z }, h: { x: 150, y: 150, z: 150 } });
+    W.near = index(obs);
+    res = search(W, from, to, o);
+    joints = toRails(res, from, to);
+  }
   let len = 0, gm = 0;
   for (let i = 1; i < joints.length; i++) {
     const d = Math.hypot(joints[i].x - joints[i - 1].x, joints[i].y - joints[i - 1].y);
@@ -1608,14 +1898,13 @@ async function planRail() {
   for (const j of joints) console.log('  ', j.x, j.y, (j.z / 100).toFixed(1) + ' m', 'cap ' + j.cap, 'pente ' + (j.grade * 100).toFixed(0) + ' %');
 }
 
-// Balayage du gabarit le long des troncons (courbes d'Hermite des joints) : collision reelle du jeu
-async function valider() {
-  const nom = argv[1];
-  const T = JSON.parse(fs.readFileSync(path.join(TRACES, nom + '.json'), 'utf8'));
-  const half = { x: 100, y: T.options.width / 2, z: (T.options.height + 50) / 2 };
+// Balayage du gabarit le long des troncons (courbes d'Hermite des joints) : collision reelle du jeu, ou maillages du jeu
+// avec la base geographique ; contacts hors vegetation et hors bouts d'accroche
+async function contactsGabarit(joints, options, ignore) {
+  const half = { x: 100, y: options.width / 2, z: (options.height + 50) / 2 };
   const items = [];
-  for (let i = 1; i < T.joints.length; i++) {
-    const H = hermite(T.joints[i - 1], T.joints[i]);
+  for (let i = 1; i < joints.length; i++) {
+    const H = hermite(joints[i - 1], joints[i]);
     for (let k = 1; k < H.pts.length; k++) {
       const a = H.pts[k - 1], b = H.pts[k], dz = half.z - 50;
       items.push({ from: { x: a.x, y: a.y, z: a.z + dz }, to: { x: b.x, y: b.y, z: b.z + dz }, half, rail: i });
@@ -1626,10 +1915,34 @@ async function valider() {
     const r = await call('sweeps', items.slice(k, k + 200).map(({ from, to, half: hf }) => ({ from, to, half: hf })));
     r.forEach((h, i) => { if (h.hit) hits.push(Object.assign({ troncon: items[k + i].rail }, h)); });
   }
-  const ignore = new Set(Object.values(T.ends || {}).map((e) => e.path));
   const real = hits.filter((h) => !(h.component && [...ignore].some((p) => h.component.path.includes(p))) && !(h.component && /Foliage/i.test(h.component.path)));
-  console.log(items.length, 'balayages ;', real.length, 'contacts');
+  real.balayages = items.length;
+  return real;
+}
+async function valider() {
+  const nom = argv[1];
+  const T = JSON.parse(fs.readFileSync(path.join(TRACES, nom + '.json'), 'utf8'));
+  const ignore = new Set(Object.values(T.ends || {}).map((e) => e.path));
+  const real = await contactsGabarit(T.joints, T.options, ignore);
+  console.log(real.balayages, 'balayages ;', real.length, 'contacts' + (GEO ? ' du relief et des rochers (maillages du jeu, a toute distance)' : ''));
   for (const h of real.slice(0, 30)) console.log('  troncon', h.troncon, 'en', Math.round(h.impact.x), Math.round(h.impact.y), (h.impact.z / 100).toFixed(1) + ' m', h.component ? h.component.cls + ' ' + h.component.path.split('.').slice(-2).join('.') : '?');
+  // base geographique : les balayages ne voient que la nature ; batiments a toute distance par le modele de la recherche
+  // (boites d'encombrement, courbes), lus dans la base, le long de la courbe de chaque rail (utilisateur, 11/11/2026 : « si
+  // c'est pour perdre tout le temps qu'on a gagne avec la base ca sert a rien » : plus de validation en jeu)
+  if (GEO) {
+    const xs = T.joints.map((j) => j.x), ys = T.joints.map((j) => j.y), m = 3000;
+    const box = { x0: Math.min(...xs) - m, x1: Math.max(...xs) + m, y0: Math.min(...ys) - m, y1: Math.max(...ys) + m };
+    const W = { width: T.options.width, height: T.options.height, relief: { x0: 0, y0: 0, nx: 0, ny: 0, step: 400, z: [], over: null } };
+    W.near = index(await obstacles(box, ignore));
+    const bat = [];
+    for (let i = 1; i < T.joints.length; i++) {
+      const H = hermite(T.joints[i - 1], T.joints[i]);
+      for (const p of H.pts) { const h = hitAt(W, p); if (h) bat.push({ troncon: i, p, what: h }); }
+    }
+    const pieces = [...new Set(bat.map((b) => b.what))];
+    console.log(bat.length, 'points du gabarit dans un batiment' + (pieces.length ? ' : ' + pieces.slice(0, 20).join(', ') : ''));
+    for (const b of bat.slice(0, 15)) console.log('  troncon', b.troncon, 'en', Math.round(b.p.x), Math.round(b.p.y), (b.p.z / 100).toFixed(1) + ' m', b.what);
+  }
 }
 
 // Controle d'un trace dessine a la main (plans/traces/<nom>.json, joints ecrits par un script) avec le modele de la

@@ -15,7 +15,8 @@
 //    la sortie d'ou part le chemin. Apres la pose, ligne retracee depuis la vraie sortie : traces/<--ligne-nom,
 //    foreuse-<gisement>>-ligne.json, a poser par beltline.js.
 // node foreuses.js <gisement>[@<cap>|@auto] [...] [--vers x,y|<acteur>] [--nom <etat>] [--cadence 2.5] [--dry]
-//   [--ligne-vers <acteur>.<connecteur> [--ligne-nom <nom>] [--poteau m] [--marge m] [--releve m] [--remplace <acteur>.<connecteur>]]
+//   [--ligne-vers <acteur>.<connecteur> [--ligne-nom <nom>] [--poteau m] [--marge m] [--releve m] [--remplace <acteur>.<connecteur>]
+//    [--par x,y;x,y] [--eviter x0,y0,x1,y1;...]]
 //   <gisement> : numero apres BP_ResourceNode (430, 435_26, 487_UAID_...) ; etat : plans/foreuses-<nom>-state.json
 'use strict';
 const fs = require('fs');
@@ -38,7 +39,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const angDiff = (a, b) => { const d = ((a - b) % 360 + 540) % 360 - 180; return Math.abs(d); };
 const LIGNE = opt('ligne-vers');
 const ligneNom = (g) => opt('ligne-nom', 'foreuse-' + g);
-const traceOpts = (o) => Object.assign({ H: 100 * Number(opt('poteau', 2)), marge: 100 * Number(opt('marge', 60)), RS: Math.round(100 * Number(opt('releve', 4))), RC: 400, recette: opt('recette', 'Recipe_ConveyorBeltMk6_C'), remplace: opt('remplace') }, o);
+// --par x,y;x,y et --eviter x0,y0,x1,y1;... : points de passage et rectangles interdits, comme tracer.js convoyeur
+// (nœud de soufre 461 au fond d'un canyon sous des surplombs, 31/10/2026 : « grille fermee » sans pilotage)
+const nums = (s) => s.split(',').map(Number);
+const VIA = String(opt('par', '')).split(';').filter(Boolean).map((s) => { const [x, y] = nums(s); return { x, y }; });
+const AVOID = String(opt('eviter', '')).split(';').filter(Boolean).map((s) => { const [a, b, c, d] = nums(s); return { x0: Math.min(a, c), y0: Math.min(b, d), x1: Math.max(a, c), y1: Math.max(b, d) }; });
+const traceOpts = (o) => Object.assign({ H: 100 * Number(opt('poteau', 2)), marge: 100 * Number(opt('marge', 60)), RS: Math.round(100 * Number(opt('releve', 4))), RC: 400, recette: opt('recette', 'Recipe_ConveyorBeltMk6_C'), remplace: opt('remplace'), via: VIA, avoid: AVOID }, o);
 const releves = {}; // zone du releve du choix du cap, par gisement : la ligne retracee apres la pose relit le meme releve
 
 // Emprise de la foreuse Mk3 posee au cap donne (data/clearanceData.json, boites dures reunies ; axe local +Y = sortie,
@@ -133,6 +139,11 @@ async function poser(nodes, g, capArg, vers) {
       let occ = [];
       try { occ = (await call('scan', 'FGBuildableResourceExtractor', N, 1000, 5, {})).items || []; } catch (e) { occ = []; }
       console.log(g, 'cap', cap, ': REFUS', JSON.stringify(bl), occ.length ? '- gisement deja exploite par ' + occ.map((it) => short(it.path)).join(', ') : '');
+      // gisement libre refuse a tous les caps (FGCDInvalidPlacement, parfois FGCDNeedsResourceNode) : obstacle a miner a la
+      // main sur le gisement (gisement 463, 12/11/2026 : refuse 8 caps sur 8 avec la zone chargee par une source de
+      // streaming ; accepte 8 sur 8 une fois l'obstacle mine par l'utilisateur, joueur sur place). mapObjects ne le signale
+      // pas (obstructed: false) et le jeu ne le nomme pas : le demander a l'utilisateur plutot que deviner un surplomb
+      if (!occ.length && bl.includes('FGCDInvalidPlacement')) console.log('   placement invalide sur un gisement libre : obstacle a miner a la main probable (demander a l\'utilisateur de le miner, puis reessayer joueur sur place)');
       return;
     }
     if (DRY) { console.log(g, 'cap', cap, ': pose a blanc possible'); return; }

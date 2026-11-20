@@ -4,11 +4,18 @@
 //
 // node trains.js liste [--gare <motif>]          trains : composition, horaire, conduite, etat, erreur, ou il est
 // node trains.js tournee <gare de chargement> [--wagons n] [--attente s] [--regle LoadUnloadOnce|FullyLoadUnload]
-//   [--dry]                                       un train de plus sur la tournee de cette gare : locomotive sur la voie
+//   [--manuel] [--au-dechargement] [--dry]        un train de plus sur la tournee de cette gare : locomotive sur la voie
 //                                                 de la gare, wagons sur les voies des quais (autant que de quais
 //                                                 etiquetes non vides, q1.. ; --wagons pour forcer), horaire chargement
 //                                                 -> gare couplee (« A -> B » -> « B <- A »), nom « A -> B » (#n a partir
 //                                                 du 2e), conduite automatique. La gare doit etre libre (aucun train).
+//                                                 --manuel : sans conduite automatique. Trafic arrete (chantier de
+//                                                 voie) : les trains releves sont reposes en manuel, et tout le trafic
+//                                                 n'est relance qu'ensuite (utilisateur, 01/11/2026 : « avant de repasser
+//                                                 les trains en auto, il faut reposer les trains que tu as sorti »).
+//                                                 --au-dechargement : train pose a la gare de dechargement, quand celle
+//                                                 de chargement est occupee par un train de la tournee a l'arret (wagons :
+//                                                 quais de la gare de chargement) ; horaire vers la gare de chargement.
 // node trains.js poser <gare> [--wagons n] [--nom <nom>] [--dry]   pose un train a une gare, sans horaire (essais)
 // node trains.js horaire <train> <gare>... [--attente s] [--regle ...] [--auto]   (arret suivant conserve)
 // node trains.js regle [<train>] [--gare <motif>] [--attente s] [--regle ...]       regle d'attente seule, gares et
@@ -28,7 +35,7 @@ const { call } = require('./client');
 
 const argv = process.argv.slice(2);
 const opt = (n, d) => { const i = argv.indexOf('--' + n); return i < 0 ? d : argv[i + 1]; };
-const FLAGS = new Set(['dry', 'auto']);
+const FLAGS = new Set(['dry', 'auto', 'manuel', 'au-dechargement']);
 const pos = argv.filter((a, i) => !a.startsWith('--') && !(i > 0 && argv[i - 1].startsWith('--') && !FLAGS.has(argv[i - 1].slice(2))));
 const DRY = argv.includes('--dry');
 const RULE = { definition: opt('regle', 'LoadUnloadOnce'), duration: Number(opt('attente', 0)) };
@@ -72,11 +79,16 @@ async function stationTracks(station) {
 // Locomotive sur la voie de la gare, puis un wagon par quai : le vehicule se cale sur le rail vise, tourne vers la sortie
 // de la gare et s'attelle au precedent. Wagons : autant que de quais etiquetes non vides (q1..), sauf nombre impose.
 // La gare doit etre libre. Rend le train (null a blanc).
-async function placeTrain(station, wagonsOpt, name) {
-  const tracks = await stationTracks(station);
+// quais etiquetes non vides d'une gare (q1..) : numero du dernier, null sans etiquette
+async function quaisEtiquetes(station) {
   const tags = (await call('tags', station.station)).tags || [];
   const quais = tags.map((t) => /^q(\d+) (.+)$/.exec(t)).filter((x) => x && !/^vide/.test(x[2])).map((x) => Number(x[1]));
-  const wagons = Number(wagonsOpt != null ? wagonsOpt : quais.length ? Math.max(...quais) : tracks.length - 1);
+  return quais.length ? Math.max(...quais) : null;
+}
+async function placeTrain(station, wagonsOpt, name) {
+  const tracks = await stationTracks(station);
+  const q = wagonsOpt != null ? null : await quaisEtiquetes(station);
+  const wagons = Number(wagonsOpt != null ? wagonsOpt : q != null ? q : tracks.length - 1);
   if (wagons > tracks.length - 1) throw new Error(wagons + ' wagons pour ' + (tracks.length - 1) + ' quais');
   const all = await call('trains', {});
   const docked = all.find((t) => t.dockedAt && t.dockedAt.name === station.name);
@@ -122,10 +134,18 @@ const COMMANDS = {
     const dest = await findStation(m[2] + ' <- ' + m[1]);
     const others = (await call('trains', {})).filter((t) => t.name === station.name || t.name.startsWith(station.name + ' #'));
     console.log(station.name, '->', dest.name, ':', others.length, 'train(s) deja sur la tournee');
-    const train = await placeTrain(station, opt('wagons'), others.length ? station.name + ' #' + (others.length + 1) : station.name);
+    const auDechargement = argv.includes('--au-dechargement');
+    const wagons = opt('wagons') != null ? opt('wagons') : auDechargement ? await quaisEtiquetes(station) : undefined;
+    // premier nom libre (« A -> B », puis #2, #3...) : apres un train demonte, compter les autres donnait le nom d'un
+    // train encore en service (15/11/2026 : #2, #3, #4 restants, le repose aurait ete un second #4)
+    const pris = new Set(others.map((t) => t.name));
+    let nom = station.name;
+    for (let k = 2; pris.has(nom); k++) nom = station.name + ' #' + k;
+    const train = await placeTrain(auDechargement ? dest : station, wagons, nom);
     if (!train) return;
     const stops = [station.station, dest.station].map((s) => Object.assign({ station: s }, RULE));
-    console.log(show(await call('trainTimetable', train.path, stops, { current: 0, selfDriving: true })));
+    // arret suivant : la gare de chargement (pose au dechargement : rien a decharger)
+    console.log(show(await call('trainTimetable', train.path, stops, { current: 0, selfDriving: !argv.includes('--manuel') })));
   },
 
   // Pose un train (locomotive + wagons) a une gare quelconque, sans horaire ni conduite automatique : trains d'essai

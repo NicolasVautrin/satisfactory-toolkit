@@ -143,6 +143,83 @@ const PHASES = {
     console.log(out.trim().split('\n').slice(-6).join('\n'));
   },
 
+  // 9e pile (utilisateur, 12/11/2026 : « go » pour l'agrandissement de l'atelier ; la ligne silice-3 des modules 3 et 4
+  // manque d'environ 250/min, mesure du moniteur de l'utilisateur et recettes) : 5 assembleuses (262,5/min, meme recette
+  // a 100 %), 16 m a l'est de la pile 0 (x -71 800), meme montage (pile.js, configuration atelier-silice-p9) ; quartz :
+  // chaine des tetes prolongee depuis la pile 0 (480/min de marge) ; collecteur -> entree est du collecteur de la pile 0
+  // (cote ligne silice-3) ; calcaire : la ligne du 113 est entierement consommee, la tete du calcaire de la 9e pile est
+  // alimentee par une foreuse neuve (phase calcaire2). Etapes : pile.js, puis raccords (--raccords).
+  async pile9() {
+    const file = path.join(__dirname, 'atelier-silice-p9-config-state.json');
+    const base = JSON.parse(fs.readFileSync(path.join(__dirname, 'atelier-silice-config-state.json'), 'utf8'));
+    const old = JSON.parse(fs.readFileSync(PILE, 'utf8'));
+    fs.writeFileSync(file, JSON.stringify(Object.assign({}, base, { nom: 'atelier-silice-p9', piles: 1, etages: 5, centre: [72, 0], reseau: old.poles['poteau 0'] }), null, 1));
+    const env = Object.assign({}, process.env, { FG_ETIQUETTES: 'circuit:silice-3,role:atelier-silice,pile:atelier-silice-p9' });
+    if (!process.argv.includes('--raccords')) {
+      const steps = (process.argv[3] && !process.argv[3].startsWith('--') ? process.argv[3] : 'machines,raccords,branches,ascenseurs,arrivees,collecteur,recettes,courant').split(',');
+      for (const s of steps) {
+        const out = execFileSync(process.execPath, [path.join(__dirname, 'pile.js'), s, '--config', file].concat(DRY ? ['--dry'] : []), { encoding: 'utf8', maxBuffer: 64 << 20, env });
+        const bad = out.split('\n').filter((l) => /NON|ECHEC|BLOQUANT/.test(l));
+        console.log(s.padEnd(36), bad.length ? bad.slice(0, 3).join(' / ') : 'ok');
+        if (process.argv.includes('--verbose')) console.log(out);
+      }
+      return;
+    }
+    const neu = JSON.parse(fs.readFileSync(path.join(__dirname, 'atelier-silice-p9-pile-state.json'), 'utf8'));
+    await link('pile 9 quartz', REC.belt, old.parts['arrivee 0 pile 0'], 'Output1', neu.parts['arrivee 0 pile 0'], 'Input1');
+    await link('pile 9 collecteur', REC.belt, neu.parts['collecteur pile 0'], 'Output1', old.parts['collecteur pile 0'], 'Input1');
+  },
+
+  // Calcaire de la 9e pile : foreuse sur le gisement pur libre le plus proche (-556 ; -1 294 ; 70 m, 312 m de l'atelier,
+  // 1 200/min a 250 %), orientee par le chemin de sa ligne jusqu'a la tete du calcaire de la 9e pile (foreuses.js, trace en
+  // base geographique), ligne posee par beltline.js (--ligne)
+  async calcaire2() {
+    const neu = JSON.parse(fs.readFileSync(path.join(__dirname, 'atelier-silice-p9-pile-state.json'), 'utf8'));
+    const tete = neu.parts['arrivee 1 pile 0'];
+    if (!tete) throw new Error('calcaire2 : tete du calcaire de la 9e pile absente (pile9)');
+    const mo = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', '..', 'data', 'mapObjects.json'), 'utf8'));
+    const find = (o, d = 0) => (d > 5 ? [] : o.markers ? o.markers : o.options ? o.options.flatMap((x) => find(x, d + 1)) : []);
+    const n = find(mo.options.find((t) => t.tabId === 'resource_nodes')).filter((m) => m.type === 'Desc_Stone_C')
+      .sort((a, b) => Math.hypot(a.x + 55600, a.y + 129400) - Math.hypot(b.x + 55600, b.y + 129400))[0];
+    const id = n.pathName.split('BP_ResourceNode').pop();
+    console.log('gisement', id, n.purity, Math.round(n.x / 100), Math.round(n.y / 100), Math.round(n.z / 100), 'm');
+    const env = Object.assign({}, process.env, { TRACER_AGENT: 'geo', FG_ETIQUETTES: 'circuit:silice-calcaire2,role:calcaire' });
+    // la recherche au sol depuis les 8 caps est fermee (surplombs, convoyeurs voisins ; la tete est en l'air a 71 m) :
+    // foreuse au cap 225 (vers l'atelier, cap juge possible), puis ligne en l'air (tracer.js --aerien) de sa sortie a la tete
+    if (!['--ligne', '--trace', '--relais'].some((f) => process.argv.includes(f))) {
+      // pose au sol loin du joueur : zone chargee EN JEU (agent du jeu, pas la base geographique, dont les sources de
+      // streaming ne chargent rien dans la partie : « la visee ne touche rien », 12/11/2026)
+      const envJeu = Object.assign({}, env); delete envJeu.TRACER_AGENT;
+      const out = execFileSync(process.execPath, [path.join(__dirname, 'foreuses.js'), id + '@225', '--nom', 'calcaire-silice2'].concat(DRY ? ['--dry'] : []), { encoding: 'utf8', maxBuffer: 64 << 20, env: envJeu });
+      console.log(out.split('\n').filter((l) => !/^relief \d|^$/.test(l)).join('\n'));
+      return;
+    }
+    // relais d'arrivee : l'entree de la tete (Input1) regarde l'ouest, vers la tete de la pile 0 a 16 m ; la ligne, qui vient
+    // du sud-est, aurait du depasser puis revenir vers l'est dans cet intervalle (demi-tour, « grille fermee » a toutes les
+    // altitudes, 12/11/2026). Relais (fusionneur cap 0, sortie a l'est) 8 m a l'ouest de l'entree, dans son axe : la ligne
+    // entre par son cote sud (Input2 au cap 0), le relais rend le calcaire a la tete par un convoyeur de 8 m
+    if (process.argv.includes('--relais')) {
+      const c = (await call('connections', tete)).find((k) => k.name === 'Input1');
+      const T = await build('calcaire2 relais', REC.merger, { x: Math.round(c.location.x + 800 * c.normal.x), y: Math.round(c.location.y + 800 * c.normal.y), z: Math.round(c.location.z) }, 0);
+      await link('calcaire2 relais > tete', REC.belt, T, 'Output1', tete, 'Input1');
+      return;
+    }
+    if (process.argv.includes('--trace')) {
+      const fst = JSON.parse(fs.readFileSync(path.join(__dirname, 'foreuses-calcaire-silice2-state.json'), 'utf8'));
+      const miner = Object.values(fst.actors || fst.foreuses || {}).find((a) => /Miner/.test(String(a)));
+      if (!miner) throw new Error('calcaire2 : foreuse absente de son etat');
+      const T = st.actors['calcaire2 relais'];
+      if (!T) throw new Error('calcaire2 : relais d\'arrivee absent (--relais)');
+      const out = execFileSync(process.execPath, [path.join(__dirname, 'tracer.js'), 'convoyeur', '--de', short(miner) + '.Output0', '--a', short(T) + '.Input2', '--nom', 'silice-calcaire2'], { encoding: 'utf8', maxBuffer: 64 << 20, env });
+      console.log(out.split('\n').filter((l) => !/^relief \d|^$/.test(l)).join('\n'));
+      return;
+    }
+    // pose : agent du jeu (la base geographique ne sert qu'au trace)
+    const envPose = Object.assign({}, env, { FG_ETIQUETTES: 'circuit:silice-calcaire2,role:ligne' }); delete envPose.TRACER_AGENT;
+    const out = execFileSync(process.execPath, [path.join(__dirname, 'beltline.js'), 'traces/silice-calcaire2-ligne.json', DRY ? 'check' : 'build', '--nom', 'silice-calcaire2-sol'], { encoding: 'utf8', maxBuffer: 64 << 20, env: envPose });
+    console.log(out.trim().split('\n').slice(-8).join('\n'));
+  },
+
   async verifie() {
     const p = fs.existsSync(PILE) ? JSON.parse(fs.readFileSync(PILE, 'utf8')) : { machines: {} };
     console.log('piles :', Object.keys(p.machines || {}).length, 'machines,', Object.keys(p.poles || {}).length, 'poteaux');

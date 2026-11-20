@@ -1,0 +1,25 @@
+{
+ "regle": "Machines de production autorisees au-dela de 100 % par decision explicite de l'utilisateur (exceptions a la regle : 250 % seulement pour foreuses, pressuriseurs, generateurs).",
+ "pieces": {
+  "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_AssemblerMk1_C_2146511796": "module 4 du nucleaire, Recipe_PlutoniumCell_C a 250 % comme aux modules 1 a 3 (utilisateur, 15/11/2026)",
+  "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_AssemblerMk1_C_2146511711": "module 4 du nucleaire, Recipe_PlutoniumCell_C a 250 % comme aux modules 1 a 3 (utilisateur, 15/11/2026)",
+  "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_AssemblerMk1_C_2146511634": "module 4 du nucleaire, Recipe_PlutoniumCell_C a 250 % comme aux modules 1 a 3 (utilisateur, 15/11/2026)",
+  "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_AssemblerMk1_C_2146511571": "module 4 du nucleaire, Recipe_PlutoniumCell_C a 250 % comme aux modules 1 a 3 (utilisateur, 15/11/2026)",
+  "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_AssemblerMk1_C_2146512080": "module 4 du nucleaire, Recipe_PlutoniumCell_C a 250 % comme aux modules 1 a 3 (utilisateur, 15/11/2026)",
+  "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_AssemblerMk1_C_2146511507": "module 4 du nucleaire, Recipe_PlutoniumCell_C a 250 % comme aux modules 1 a 3 (utilisateur, 15/11/2026)",
+  "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_AssemblerMk1_C_2146512047": "module 4 du nucleaire, Recipe_PlutoniumCell_C a 250 % comme aux modules 1 a 3 (utilisateur, 15/11/2026)",
+  "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_AssemblerMk1_C_2146512010": "module 4 du nucleaire, Recipe_PlutoniumCell_C a 250 % comme aux modules 1 a 3 (utilisateur, 15/11/2026)",
+  "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_AssemblerMk1_C_2146511443": "module 4 du nucleaire, Recipe_PlutoniumCell_C a 250 % comme aux modules 1 a 3 (utilisateur, 15/11/2026)",
+  "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_AssemblerMk1_C_2146511969": "module 4 du nucleaire, Recipe_PlutoniumCell_C a 250 % comme aux modules 1 a 3 (utilisateur, 15/11/2026)",
+  "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_AssemblerMk1_C_2146511924": "module 4 du nucleaire, Recipe_PlutoniumCell_C a 250 % comme aux modules 1 a 3 (utilisateur, 15/11/2026)",
+  "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_AssemblerMk1_C_2146511865": "module 4 du nucleaire, Recipe_PlutoniumCell_C a 250 % comme aux modules 1 a 3 (utilisateur, 15/11/2026)",
+  "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_ManufacturerMk1_C_2146506136": "module 4 du nucleaire, Recipe_PlutoniumFuelRod_C a 250 % comme aux modules 1 a 3 (utilisateur, 15/11/2026)",
+  "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_ManufacturerMk1_C_2146506088": "module 4 du nucleaire, Recipe_PlutoniumFuelRod_C a 250 % comme aux modules 1 a 3 (utilisateur, 15/11/2026)",
+  "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_ManufacturerMk1_C_2146505993": "module 4 du nucleaire, Recipe_PlutoniumFuelRod_C a 250 % comme aux modules 1 a 3 (utilisateur, 15/11/2026)",
+  "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_ManufacturerMk1_C_2146505921": "module 4 du nucleaire, Recipe_PlutoniumFuelRod_C a 250 % comme aux modules 1 a 3 (utilisateur, 15/11/2026)",
+  "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_ManufacturerMk1_C_2146505862": "module 4 du nucleaire, Recipe_PlutoniumFuelRod_C a 250 % comme aux modules 1 a 3 (utilisateur, 15/11/2026)",
+  "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_ManufacturerMk1_C_2146505759": "module 4 du nucleaire, Recipe_PlutoniumFuelRod_C a 250 % comme aux modules 1 a 3 (utilisateur, 15/11/2026)",
+  "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_ManufacturerMk1_C_2146505652": "module 4 du nucleaire, Recipe_PlutoniumFuelRod_C a 250 % comme aux modules 1 a 3 (utilisateur, 15/11/2026)",
+  "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_ManufacturerMk1_C_2146505532": "module 4 du nucleaire, Recipe_PlutoniumFuelRod_C a 250 % comme aux modules 1 a 3 (utilisateur, 15/11/2026)"
+ }
+}

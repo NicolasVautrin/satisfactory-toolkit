@@ -1,0 +1,67 @@
+{
+ "nom": "e126-minerai",
+ "note": "Minerai de fer des rangees 2 a 4 de l'usine de stators de N266 E126, des tampons de h0 aux repartiteurs de tete des raffineries (x 1 180), en pile le long de x 1 212 sous le collecteur des stators (x 1 212, 64,5 m), contre les piles de tubes (boucles de montee a x 1 206) ; remplace les lignes de relais de x 1 229, 1 245 et 1 256 (utilisateur, 15/11/2026 : « on s'etale beaucoup trop a l'est », « compacter les lignes », « go »). Poteaux en l'air, pied a 1,5 m : etages a 4,5 / 6,5 / 8,5 m.",
+ "colonnes": [
+  {
+   "x": 121200,
+   "y": -270000,
+   "base": 150
+  },
+  {
+   "x": 121200,
+   "y": -271500,
+   "base": 150
+  },
+  {
+   "x": 121200,
+   "y": -276100,
+   "base": 150
+  },
+  {
+   "x": 121200,
+   "y": -280100,
+   "base": 150
+  },
+  {
+   "x": 121200,
+   "y": -282100,
+   "base": 150
+  },
+  {
+   "x": 121200,
+   "y": -286100,
+   "base": 150
+  },
+  {
+   "x": 121200,
+   "y": -288100,
+   "base": 150
+  }
+ ],
+ "lignes": [
+  {
+   "id": "r2",
+   "etage": 1,
+   "de": "Build_StorageContainerMk2_C_2145816245.Output2",
+   "entree": 0,
+   "sortie": 2,
+   "a": "Build_ConveyorAttachmentSplitter_C_2144486723.Input1"
+  },
+  {
+   "id": "r3",
+   "etage": 2,
+   "de": "Build_ConveyorAttachmentMerger_C_2145803240.Output1",
+   "entree": 1,
+   "sortie": 4,
+   "a": "Build_ConveyorAttachmentSplitter_C_2144425937.Input1"
+  },
+  {
+   "id": "r4",
+   "etage": 3,
+   "de": "Build_ConveyorAttachmentMergerPriority_C_2146259874.Output1",
+   "entree": 1,
+   "sortie": 6,
+   "a": "Build_ConveyorAttachmentSplitter_C_2144365180.Input1"
+  }
+ ]
+}

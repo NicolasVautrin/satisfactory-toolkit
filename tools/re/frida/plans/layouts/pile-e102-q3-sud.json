@@ -1,0 +1,44 @@
+{
+ "nom": "e102-q3-sud",
+ "note": "Pile du quai q3 de N266 E102 h0 (couloir-eo.js) : du tampon de x 971, sous les gares d'E102, jusqu'au couloir est-ouest ; pied en l'air a -9 m. Fer du rang 3.",
+ "colonnes": [
+  {
+   "x": 97100,
+   "y": -266800,
+   "base": -900
+  },
+  {
+   "x": 97100,
+   "y": -261400,
+   "base": -900
+  },
+  {
+   "x": 97100,
+   "y": -256000,
+   "base": -900
+  },
+  {
+   "x": 97100,
+   "y": -250600,
+   "base": -900
+  }
+ ],
+ "lignes": [
+  {
+   "id": "fer-r3-sud",
+   "etage": 2,
+   "de": "Build_ConveyorLiftMk6_C_2147044002.ConveyorAny1",
+   "entree": 0,
+   "sortie": 3,
+   "a": "pile:pile-couloir-eo.json"
+  },
+  {
+   "id": "fer-r3-nord",
+   "etage": 4,
+   "de": "Build_ConveyorLiftMk6_C_2147043138.ConveyorAny1",
+   "entree": 0,
+   "sortie": 3,
+   "a": "pile:pile-couloir-eo.json"
+  }
+ ]
+}

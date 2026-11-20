@@ -1,0 +1,551 @@
+{
+ "nom": "couloir-tronc",
+ "colonnes": [
+  {
+   "x": -94100,
+   "y": -224000,
+   "base": 5500
+  },
+  {
+   "x": -94100,
+   "y": -227830,
+   "base": 5500
+  },
+  {
+   "x": -94100,
+   "y": -231660,
+   "base": 5500
+  },
+  {
+   "x": -94100,
+   "y": -235490,
+   "base": 5500
+  },
+  {
+   "x": -94100,
+   "y": -239320,
+   "base": 5500
+  },
+  {
+   "x": -94400,
+   "y": -243150,
+   "base": 4500
+  },
+  {
+   "x": -94400,
+   "y": -246150,
+   "base": 4500
+  },
+  {
+   "x": -94400,
+   "y": -250050,
+   "base": 4500
+  },
+  {
+   "x": -94400,
+   "y": -251505,
+   "base": 4500
+  },
+  {
+   "x": -94400,
+   "y": -254205,
+   "base": 4500
+  },
+  {
+   "x": -94400,
+   "y": -258803,
+   "base": 4500
+  },
+  {
+   "x": -94400,
+   "y": -263402,
+   "base": 4500
+  },
+  {
+   "x": -94400,
+   "y": -268000,
+   "base": 4500
+  },
+  {
+   "x": -94400,
+   "y": -271000,
+   "base": 4500
+  },
+  {
+   "x": -94400,
+   "y": -273400,
+   "base": 4500
+  },
+  {
+   "x": -94400,
+   "y": -277300,
+   "base": 4500
+  },
+  {
+   "x": -94400,
+   "y": -280705,
+   "base": 4500
+  },
+  {
+   "x": -94400,
+   "y": -283152,
+   "base": 4500
+  },
+  {
+   "x": -94400,
+   "y": -285600,
+   "base": 4500
+  },
+  {
+   "x": -94400,
+   "y": -288600,
+   "base": 4500
+  },
+  {
+   "x": -94400,
+   "y": -291000,
+   "base": 4500
+  },
+  {
+   "x": -94400,
+   "y": -294000,
+   "base": 4500
+  },
+  {
+   "x": -94400,
+   "y": -296400,
+   "base": 4500
+  },
+  {
+   "x": -94400,
+   "y": -300300,
+   "base": 4500
+  },
+  {
+   "x": -94400,
+   "y": -303705,
+   "base": 4500
+  },
+  {
+   "x": -94400,
+   "y": -306005,
+   "base": 4500
+  },
+  {
+   "x": -94400,
+   "y": -310002,
+   "base": 4500
+  },
+  {
+   "x": -94400,
+   "y": -314000,
+   "base": 4500
+  },
+  {
+   "x": -94400,
+   "y": -317000,
+   "base": 4500
+  },
+  {
+   "x": -94400,
+   "y": -319400,
+   "base": 4500
+  },
+  {
+   "x": -94400,
+   "y": -323300,
+   "base": 4500
+  },
+  {
+   "x": -94400,
+   "y": -326705,
+   "base": 4500
+  }
+ ],
+ "lignes": [
+  {
+   "id": "em-u>1",
+   "etage": 1,
+   "de": "couloir:entree em-u",
+   "entree": 0,
+   "sortie": 8,
+   "a": "couloir:rep em-u m1.entree"
+  },
+  {
+   "id": "em-u>2",
+   "etage": 1,
+   "de": "couloir:rep em-u m1.avant",
+   "entree": 9,
+   "sortie": 15,
+   "a": "couloir:rep em-u m2.entree"
+  },
+  {
+   "id": "em-u>3",
+   "etage": 1,
+   "de": "couloir:rep em-u m2.avant",
+   "entree": 16,
+   "sortie": 23,
+   "a": "couloir:rep em-u m3.entree"
+  },
+  {
+   "id": "rotors>1",
+   "etage": 2,
+   "de": "couloir:entree rotors",
+   "entree": 0,
+   "sortie": 8,
+   "a": "couloir:rep rotors m1.entree"
+  },
+  {
+   "id": "rotors>2",
+   "etage": 2,
+   "de": "couloir:rep rotors m1.avant",
+   "entree": 9,
+   "sortie": 15,
+   "a": "couloir:rep rotors m2.entree"
+  },
+  {
+   "id": "rotors>3",
+   "etage": 2,
+   "de": "couloir:rep rotors m2.avant",
+   "entree": 16,
+   "sortie": 23,
+   "a": "couloir:rep rotors m3.entree"
+  },
+  {
+   "id": "filactif-a-1",
+   "etage": 3,
+   "de": "couloir:entree filactif-a-1",
+   "entree": 3,
+   "sortie": 9,
+   "a": "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_2143059867.Input1"
+  },
+  {
+   "id": "filactif-a-2",
+   "etage": 4,
+   "de": "couloir:entree filactif-a-2",
+   "entree": 2,
+   "sortie": 16,
+   "a": "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_2141916057.Input1"
+  },
+  {
+   "id": "filactif-a-3",
+   "etage": 5,
+   "de": "couloir:entree filactif-a-3",
+   "entree": 1,
+   "sortie": 24,
+   "a": "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_2140534523.Input1"
+  },
+  {
+   "id": "soufre-1",
+   "etage": 6,
+   "de": "couloir:entree soufre-1",
+   "entree": 0,
+   "sortie": 9,
+   "a": "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_2143059003.Input1"
+  },
+  {
+   "id": "soufre-2",
+   "etage": 7,
+   "de": "couloir:entree soufre-2",
+   "entree": 0,
+   "sortie": 16,
+   "a": "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_2141915190.Input1"
+  },
+  {
+   "id": "soufre-3",
+   "etage": 8,
+   "de": "couloir:entree soufre-3",
+   "entree": 0,
+   "sortie": 24,
+   "a": "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_2140533315.Input1"
+  },
+  {
+   "id": "poutres>1",
+   "etage": 11,
+   "de": "couloir:entree poutres",
+   "entree": 0,
+   "sortie": 6,
+   "a": "couloir:rep poutres m1.entree"
+  },
+  {
+   "id": "poutres>2",
+   "etage": 11,
+   "de": "couloir:rep poutres m1.avant",
+   "entree": 7,
+   "sortie": 14,
+   "a": "couloir:rep poutres m2.entree"
+  },
+  {
+   "id": "poutres>3",
+   "etage": 11,
+   "de": "couloir:rep poutres m2.avant",
+   "entree": 15,
+   "sortie": 22,
+   "a": "couloir:rep poutres m3.entree"
+  },
+  {
+   "id": "silice-1>1",
+   "etage": 12,
+   "de": "couloir:entree silice-1",
+   "entree": 0,
+   "sortie": 5,
+   "a": "couloir:rep silice-1 m1.entree"
+  },
+  {
+   "id": "silice-1",
+   "etage": 12,
+   "de": "couloir:rep silice-1 m1.avant",
+   "entree": 6,
+   "sortie": 9,
+   "a": "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_2143059445.Input1"
+  },
+  {
+   "id": "silice-2>2",
+   "etage": 13,
+   "de": "couloir:entree silice-2",
+   "entree": 4,
+   "sortie": 12,
+   "a": "couloir:rep silice-2 m2.entree"
+  },
+  {
+   "id": "silice-2",
+   "etage": 13,
+   "de": "couloir:rep silice-2 m2.avant",
+   "entree": 13,
+   "sortie": 16,
+   "a": "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_2141915650.Input1"
+  },
+  {
+   "id": "silice-3>3",
+   "etage": 14,
+   "de": "couloir:entree silice-3",
+   "entree": 3,
+   "sortie": 20,
+   "a": "couloir:rep silice-3 m3.entree"
+  },
+  {
+   "id": "silice-3",
+   "etage": 14,
+   "de": "couloir:rep silice-3 m3.avant",
+   "entree": 21,
+   "sortie": 24,
+   "a": "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_2140533705.Input1"
+  },
+  {
+   "id": "oscillateurs>1",
+   "etage": 15,
+   "de": "couloir:entree oscillateurs",
+   "entree": 0,
+   "sortie": 8,
+   "a": "couloir:rep oscillateurs m1.entree"
+  },
+  {
+   "id": "oscillateurs>2",
+   "etage": 15,
+   "de": "couloir:rep oscillateurs m1.avant",
+   "entree": 9,
+   "sortie": 15,
+   "a": "couloir:rep oscillateurs m2.entree"
+  },
+  {
+   "id": "oscillateurs>3",
+   "etage": 15,
+   "de": "couloir:rep oscillateurs m2.avant",
+   "entree": 16,
+   "sortie": 23,
+   "a": "couloir:rep oscillateurs m3.entree"
+  },
+  {
+   "id": "filactif-b-1",
+   "etage": 16,
+   "de": "couloir:entree filactif-b-1",
+   "entree": 3,
+   "sortie": 6,
+   "a": "pile:pile-couloir-bande-m1.json"
+  },
+  {
+   "id": "filactif-b-2",
+   "etage": 17,
+   "de": "couloir:entree filactif-b-2",
+   "entree": 2,
+   "sortie": 14,
+   "a": "pile:pile-couloir-bande-m2.json"
+  },
+  {
+   "id": "filactif-b-3",
+   "etage": 18,
+   "de": "couloir:entree filactif-b-3",
+   "entree": 1,
+   "sortie": 22,
+   "a": "pile:pile-couloir-bande-m3.json"
+  },
+  {
+   "id": "beton-1",
+   "etage": 19,
+   "de": "couloir:entree beton-1",
+   "entree": 4,
+   "sortie": 6,
+   "a": "pile:pile-couloir-bande-m1.json"
+  },
+  {
+   "id": "beton-2",
+   "etage": 20,
+   "de": "couloir:entree beton-2",
+   "entree": 4,
+   "sortie": 14,
+   "a": "pile:pile-couloir-bande-m2.json"
+  },
+  {
+   "id": "beton-3",
+   "etage": 21,
+   "de": "couloir:entree beton-3",
+   "entree": 4,
+   "sortie": 22,
+   "a": "pile:pile-couloir-bande-m3.json"
+  },
+  {
+   "id": "em-pu>1",
+   "etage": 22,
+   "de": "couloir:entree em-pu",
+   "entree": 1,
+   "sortie": 6,
+   "a": "couloir:rep em-pu m1.entree"
+  },
+  {
+   "id": "em-pu>2",
+   "etage": 22,
+   "de": "couloir:rep em-pu m1.avant",
+   "entree": 7,
+   "sortie": 14,
+   "a": "couloir:rep em-pu m2.entree"
+  },
+  {
+   "id": "em-pu>3",
+   "etage": 22,
+   "de": "couloir:rep em-pu m2.avant",
+   "entree": 15,
+   "sortie": 22,
+   "a": "couloir:rep em-pu m3.entree"
+  },
+  {
+   "id": "dissipateurs>3",
+   "etage": 23,
+   "de": "couloir:rep dissipateurs entree.nord",
+   "entree": 19,
+   "sortie": 22,
+   "a": "couloir:rep dissipateurs m3.entree"
+  },
+  {
+   "id": "dissipateurs>2",
+   "etage": 23,
+   "de": "couloir:rep dissipateurs entree.sud",
+   "entree": 18,
+   "sortie": 15,
+   "a": "couloir:rep dissipateurs m2.entree"
+  },
+  {
+   "id": "dissipateurs>1",
+   "etage": 23,
+   "de": "couloir:rep dissipateurs m2.avant",
+   "entree": 14,
+   "sortie": 7,
+   "a": "couloir:rep dissipateurs m1.entree"
+  },
+  {
+   "id": "soufre-4",
+   "etage": 24,
+   "de": "couloir:entree soufre-4",
+   "entree": 0,
+   "sortie": 24,
+   "a": "couloir:tete soufre-4"
+  },
+  {
+   "id": "em-u>4",
+   "etage": 1,
+   "de": "couloir:rep em-u m3.avant",
+   "entree": 24,
+   "sortie": 30,
+   "a": "couloir:rep em-u m4.entree"
+  },
+  {
+   "id": "rotors>4",
+   "etage": 2,
+   "de": "couloir:rep rotors m3.avant",
+   "entree": 24,
+   "sortie": 30,
+   "a": "couloir:rep rotors m4.entree"
+  },
+  {
+   "id": "oscillateurs>4",
+   "etage": 15,
+   "de": "couloir:rep oscillateurs m3.avant",
+   "entree": 24,
+   "sortie": 30,
+   "a": "couloir:rep oscillateurs m4.entree"
+  },
+  {
+   "id": "silice-4",
+   "etage": 13,
+   "de": "couloir:rep silice-3 m3.est",
+   "entree": 21,
+   "sortie": 31,
+   "a": "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_2146704948.Input1"
+  },
+  {
+   "id": "soufre-4>4",
+   "etage": 8,
+   "de": "couloir:descente soufre-4.sortie",
+   "entree": 26,
+   "sortie": 31,
+   "a": "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_2146704573.Input1"
+  },
+  {
+   "id": "filactif-a-4>4",
+   "etage": 5,
+   "de": "couloir:descente filactif-a-4.sortie",
+   "entree": 26,
+   "sortie": 31,
+   "a": "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_2146705380.Input1"
+  },
+  {
+   "id": "filactif-a-4",
+   "etage": 25,
+   "de": "couloir:entree filactif-a-4",
+   "entree": 1,
+   "sortie": 24,
+   "a": "couloir:descente filactif-a-4.entree"
+  },
+  {
+   "id": "poutres>4",
+   "etage": 11,
+   "de": "couloir:rep poutres m3.avant",
+   "entree": 23,
+   "sortie": 29,
+   "a": "couloir:rep poutres m4.entree"
+  },
+  {
+   "id": "em-pu>4",
+   "etage": 22,
+   "de": "couloir:rep em-pu m3.avant",
+   "entree": 23,
+   "sortie": 29,
+   "a": "couloir:rep em-pu m4.entree"
+  },
+  {
+   "id": "dissipateurs>4",
+   "etage": 23,
+   "de": "couloir:rep dissipateurs m3.avant",
+   "entree": 23,
+   "sortie": 29,
+   "a": "couloir:rep dissipateurs m4.entree"
+  },
+  {
+   "id": "beton-4",
+   "etage": 20,
+   "de": "couloir:beton4 S.est",
+   "entree": 20,
+   "sortie": 29,
+   "a": "pile:pile-couloir-bande-m4.json"
+  }
+ ]
+}

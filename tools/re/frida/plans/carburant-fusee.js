@@ -28,7 +28,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { call, short } = require('./client');
+const { call, short, etiquettes } = require('./client');
 
 const DRY = process.argv.includes('--dry');
 const MOD = Number((process.argv.find((a) => a.startsWith('--module=')) || '--module=1').split('=')[1]);
@@ -39,13 +39,15 @@ const REC = {
   refinery: 'Recipe_OilRefinery_C', blender: 'Recipe_Blender_C', generator: 'Recipe_GeneratorFuel_C',
   pipe: 'Recipe_PipelineMK2_C', junction: 'Recipe_PipelineJunction_Cross_C', pump1: 'Recipe_PipelinePump_C',
   pump2: 'Recipe_PipelinePumpMk2_C', extractor: 'Recipe_WaterPump_C',
-  splitter: 'Recipe_ConveyorAttachmentSplitter_C', merger: 'Recipe_ConveyorAttachmentMerger_C',
+  splitter: 'Recipe_ConveyorAttachmentSplitter_C', smart: 'Recipe_ConveyorAttachmentSplitterSmart_C', merger: 'Recipe_ConveyorAttachmentMerger_C',
   belt: 'Recipe_ConveyorBeltMk6_C', lift: 'Recipe_ConveyorLiftMk6_C', sink: 'Recipe_ResourceSink_C',
   container: 'Recipe_StorageContainerMk2_C',
   P: 'Recipe_Alternate_HeavyOilResidue_C', F: 'Recipe_Alternate_HeavyOilResidue_C', C: 'Recipe_PetroleumCoke_C',
   R: 'Recipe_ResidualRubber_C', D: 'Recipe_Alternate_DilutedFuel_C', T: 'Recipe_Alternate_TurboBlendFuel_C',
   K: 'Recipe_RocketFuel_C', N: 'Recipe_Alternate_RocketFuel_Nitro_C',
 };
+// R : 6,5 / 7 = 92,9 %, juste la resine du module (260/min pour 280 a 100 %) ; chaque cadence du module est calee sur
+// son debit (utilisateur, 14/11/2026 : « faut rester coherent, t'as specifie le clock speed pour tout le reste »)
 const CLOCK = { P: 0.875, C: 0.875, F: 0.9375, R: 6.5 / 7, D: 0.85, T: 420 / 450, K: 1, N: 1 };
 
 // --- Emplacements (bord est XE, bord sud YS) -----------------------------------------------------------------
@@ -62,6 +64,13 @@ const SLOTS = {
   // modules compacts suivants : pas de 162 m vers le nord (YS - 16 200), courant sur le L3w du module precedent (1 cable
   // libre : 9 / 10 au module 1)
   2: { XE: 74000, YS: -287700, source: 'Build_PowerPoleMk3_C_2144562419', layout: 'compact' }, // L3w du module 1 compact (58 500 ; -281 200)
+  // module 3 (utilisateur, 13/11/2026 : modules 3 a 5 « derriere les modules 1 & 2 au nord », « on attaque le module 3 »)
+  3: { XE: 74000, YS: -303900, source: 'Build_PowerPoleMk3_C_2144429433', layout: 'compact' }, // L3w du module 2 (58 500 ; -297 400)
+  // module 4 (utilisateur, 14/11/2026 : « on attaque le module 4 »)
+  4: { XE: 74000, YS: -320100, source: 'Build_PowerPoleMk3_C_2146653445', layout: 'compact' }, // L3w du module 3 (58 500 ; -313 600)
+  // module 5 (utilisateur, 14/11/2026 : « go construit le module 5 rocket fuel ») : rien de construit au nord du module 4,
+  // fond de -68 a -84 m (base geographique), comme sous les modules 1 a 4
+  5: { XE: 74000, YS: -336300, source: 'Build_PowerPoleMk3_C_2146484985', layout: 'compact' }, // L3w du module 4 (58 500 ; -329 800)
 };
 if (!SLOTS[MOD]) { console.error('module ' + MOD + ' : emplacement non defini (SLOTS)'); process.exit(2); }
 const XE = SLOTS[MOD].XE;
@@ -128,7 +137,30 @@ const ZG = { haut: 6400, bas: 3200 };                  // +64 m (troncon ouest),
 const YM = COMPACT ? [YS - 2400, YS - 7200, YS - 12000] : [dy(-273000), dy(-282000), dy(-291000)];
 const XG = (c) => dx(72800) - 2400 * c;
 const KG = [...Array(8).keys()];
-const XGH = { bas: XEST, haut: XC.residu };            // collecteurs le long d'y
+// collecteurs le long d'y ; compact, +64 m : contre la face ouest des generateurs (2,2 m, x 54 973), colonne verticale
+// dessous (utilisateur, 31/10/2026 : « y'a moyen de rapprocher bien plus la ligne selectionnee du module », « tu peux
+// monter en vertical ») ; avant, dans le couloir du residu (x 53 400), a 16 m des generateurs
+const XGH = { bas: XEST, haut: COMPACT ? dx(54750) : XC.residu };
+// Residu, compact : bouts des lignes de H, T et B1 contre la face ouest du module (meme x), relies par une descente
+// verticale au sud de la ligne de H et une ligne a -6 m, seule hauteur libre sous 0 m sur toute la longueur entre les
+// lignes des rangees qui sortent a l'ouest (utilisateur, 31/10/2026 : « ok apres on rapproche celle la ») ; avant, dans
+// le couloir (x 53 400), relies en diagonale
+const XRES = COMPACT ? dx(54750) : XC.residu;
+const YRES_V = YHN + 700, ZRES = Z1 + 1100;            // descente (7 m au sud de la ligne de H) ; ligne vers B1 (-6 m)
+// compact : liaison du turbocarburant des T aux K (voir turbo), a mi-chemin entre la jonction de T 8 et celle de K 7
+// (x 59 150) : a 7,5 m et plus des jonctions voisines des deux lignes, decalees entre elles de 4 m
+const X_TURBO = Math.round((XT(KT.length - 2) + 600 + X3(K3.length - 2) + 200) / 2);
+// compact : bout de la ligne de carburant de B1, sous la jonction de carburant des T juste a l'ouest de celle du premier D
+// (x 66 000), relie a elle directement (utilisateur, 31/10/2026 : « et celui la ») ; avant, demi-tour par le couloir
+const X_CARB = Math.max(...KT.map((k) => XT(k) + 600).filter((x) => x <= XD(0) + 600 - 300));
+// compact : bout de la ligne de caoutchouc (repartiteur intelligent) et fusionneur devant le broyeur, 8 m a l'est du
+// dernier repartiteur de resine, l'un au-dessus de l'autre (voir caoutchouc)
+const XCAOUT = XR(KR.length - 1) + 1000;
+const XCOKE_V = dx(74200);                             // compact : descente du coke, a l'est du dernier T (voir coke) ;
+                                                       // plus a l'ouest, degagement souple du haut a +1 m
+// Jonctions debout (roulis -90), aux deux bouts d'une verticale : axe nord-sud (cap -90) 0 sud, 1 nord, 2 haut, 3 bas ;
+// est-ouest (cap 0) 0 ouest, 1 est, 2 haut, 3 bas (connecteurs controles a la pose)
+const DEBOUT = { NS: { S: 'Connection0', N: 'Connection1', H: 'Connection2', B: 'Connection3' }, EO: { O: 'Connection0', E: 'Connection1', H: 'Connection2', B: 'Connection3' } };
 const YRELAIS_G = COMPACT ? [YS - 4800, YS - 9600] : [dy(-277500), dy(-286500)];
 
 // --- Etat -------------------------------------------------------------------------------------------------
@@ -154,6 +186,7 @@ function report(key, r) {
 }
 async function build(key, recipe, at, yaw, opts) {
   if (st.actors[key]) return st.actors[key];
+  if (DRY && PLAN[key]) return planRef(key);
   const r = await call('build', recipe, at, yaw, Object.assign({ dryRun: DRY }, AIR, opts || {}));
   report(key, r);
   if (DRY) { PLAN[key] = { recipe, at, yaw, blocking: r.blocking || [] }; return planRef(key); }
@@ -177,6 +210,90 @@ async function pipePoints(pipe) {
   const pts = (await call('dump', pipe, 3, 30, ['mSplineData'])).mSplineData;
   const yaw = pose.rotation.yaw * Math.PI / 180, c = Math.cos(yaw), s = Math.sin(yaw), o = pose.location;
   return pts.map((p) => ({ x: o.x + p.Location.X * c - p.Location.Y * s, y: o.y + p.Location.X * s + p.Location.Y * c, z: o.z + p.Location.Z }));
+}
+// Jonction debout (axe 'NS' ou 'EO', voir DEBOUT) ; une fois posee, ses connecteurs sont compares a DEBOUT
+async function debout(key, at, axe) {
+  if (st.actors[key]) return st.actors[key];
+  const a = await build(key, REC.junction, at, axe === 'NS' ? -90 : 0, { roll: -90 });
+  if (DRY || !a) return a;
+  const cs = await call('connections', a), dir = (n) => cs.find((c) => c.name === n).normal;
+  const attendu = axe === 'NS' ? { S: { y: 1 }, N: { y: -1 }, H: { z: 1 }, B: { z: -1 } } : { O: { x: -1 }, E: { x: 1 }, H: { z: 1 }, B: { z: -1 } };
+  for (const [k, v] of Object.entries(attendu)) {
+    const n = dir(DEBOUT[axe][k]), [c, s] = Object.entries(v)[0];
+    if (Math.abs(n[c] - s) > 0.1) throw new Error(key + ' : ' + DEBOUT[axe][k] + ' tourne vers ' + JSON.stringify(n) + ', attendu ' + k);
+  }
+  return a;
+}
+// Remplacement d'une conduite deja construite : l'ancienne est retrouvee en suivant ses raccords depuis un de ses bouts
+// (cle d'etat), jusqu'aux jonctions gardees (cles d'etat, gardees en place) ; les pompes ont coupe ses tuyaux en deux a
+// la pose et les moities ne sont pas dans l'etat. Elle est demontee et ses cles retirees de l'etat (pieces trouvees, et
+// cles du motif : celles des tuyaux coupes, disparus), puis les phases posent la nouvelle (le reste du module est deja
+// en place, ses cles sont sautees). Une seule fois par module (st.migrations) ; relancer ne fait que reprendre les
+// phases. A blanc : ancienne conduite listee, cles retirees en memoire seulement, nouvelle conduite essayee.
+async function remplacer(nom, { tags, bout, garde, cles, phases }) {
+  if (!COMPACT) throw new Error(nom + ' : modules compacts seulement');
+  etiquettes('module:carburant-' + MOD, ...tags);
+  const src = await require('./tracer').loadArea({ x0: dx(52000), y0: YS - 13500, x1: dx(77000), y1: YS - 1500 });
+  try {
+    st.migrations = st.migrations || {};
+    if (!st.migrations[nom]) {
+      const b0 = st.actors[bout];
+      if (!b0) throw new Error(bout + ' absent de l\'etat');
+      const G = new Set(garde.map((k) => st.actors[k]));
+      if (G.has(undefined)) throw new Error('jonctions gardees absentes de l\'etat : ' + garde.filter((k) => !st.actors[k]).join(', '));
+      const autre = async (comp) => { const s = String((await call('dump', comp, 1, 3, ['mConnectedComponent'])).mConnectedComponent || ''); return s ? s.slice(0, s.lastIndexOf('.')) : null; };
+      const vus = [b0], file = [b0];
+      while (file.length) {
+        const a = file.shift();
+        if (!/Build_Pipeline(MK2|Junction_Cross|PumpMk2)_C_/.test(a)) throw new Error('ancienne conduite : piece inattendue ' + short(a));
+        for (const c of (await call('connections', a)).filter((x) => x.connected)) {
+          const b = await autre(a + '.' + c.name);
+          if (b && !vus.includes(b) && !G.has(b)) { vus.push(b); file.push(b); }
+        }
+        if (vus.length > 40) throw new Error('ancienne conduite : plus de 40 pieces, arret');
+      }
+      const n = (re) => vus.filter((a) => re.test(a)).length;
+      console.log('ancienne conduite :', vus.length, 'pieces (' + n(/Junction/) + ' jonctions, ' + n(/Pump/) + ' pompes, ' + n(/MK2/) + ' tuyaux)');
+      if (DRY) {
+        for (const a of vus) { const l = (await call('pose', a)).location; console.log('   ', short(a).padEnd(46), [l.x, l.y, l.z].map((v) => Math.round(v / 100)).join(' ; ')); }
+      } else for (const a of vus) await call('dismantle', a, true);
+      const vieux = new Set(vus), courts = vus.map(short);
+      for (const t of ['actors', 'links']) for (const [k, v] of Object.entries(st[t])) if (vieux.has(v) || cles.test(k)) delete st[t][k];
+      for (const k of Object.keys(st.wires)) if (courts.some((c) => k.endsWith(' > ' + c))) delete st.wires[k];
+      if (!DRY) {
+        st.migrations[nom] = true; save();
+        console.log('ancienne conduite demontee');
+        await new Promise((res) => setTimeout(res, 2500));
+      }
+    }
+    for (const ph of phases) { console.log('--- ' + ph); await PHASES[ph](); }
+  } finally { await call('streamingSourceRemove', src); }
+}
+// Refaire une ligne dont toutes les pieces sont dans l'etat (cles du motif, sans pompe) : demontage des liaisons puis
+// des pieces (un fusionneur demonte entre deux convoyeurs les recoudrait), cles retirees, puis les phases la reposent.
+// Une seule fois par module (st.migrations) ; relancer ne fait que reprendre les phases. A blanc : pieces listees, cles
+// retirees en memoire seulement, pose essayee.
+async function refaire(nom, { tags, cles, phases }) {
+  if (!COMPACT) throw new Error(nom + ' : modules compacts seulement');
+  etiquettes('module:carburant-' + MOD, ...tags);
+  const src = await require('./tracer').loadArea({ x0: dx(52000), y0: YS - 13500, x1: dx(77000), y1: YS - 1500 });
+  try {
+    st.migrations = st.migrations || {};
+    if (!st.migrations[nom]) {
+      const liens = Object.entries(st.links).filter(([k]) => cles.test(k)), pieces = Object.entries(st.actors).filter(([k]) => cles.test(k));
+      console.log('ancienne ligne :', pieces.length, 'pieces,', liens.length, 'liaisons');
+      if (DRY) console.log('   ', pieces.map(([k]) => k).join(' | '));
+      else for (const [k, a] of liens.concat(pieces)) { try { await call('dismantle', a, true); } catch (e) { console.log('   ', k, ': deja absent (' + e.message + ')'); } }
+      for (const [k] of liens) delete st.links[k];
+      for (const [k] of pieces) delete st.actors[k];
+      if (!DRY) {
+        st.migrations[nom] = true; save();
+        console.log('ancienne ligne demontee');
+        await new Promise((res) => setTimeout(res, 2500));
+      }
+    }
+    for (const ph of phases) { console.log('--- ' + ph); await PHASES[ph](); }
+  } finally { await call('streamingSourceRemove', src); }
 }
 // Pompe sur la partie verticale d'un tuyau (le jeu la refuse a plat et dans les coudes)
 async function pompe(key, recipe, pipe, zmin, zmax) {
@@ -254,21 +371,27 @@ const PHASES = {
   },
   // Coke au sud (+1), vers l'ouest (cap 180), relais entre les jonctions de petrole, puis le couloir ouest jusqu'a la
   // ligne de coke de B2 (+13 m), par une montee
+  // Compact : H est au-dessus de B2 et les C sont a son bout est, a l'aplomb des premiers T : le coke va vers l'est
+  // (cap 0), descend de 5 m a l'est des T (XCOKE_V : fusionneur, ascenseur, fusionneur, ses connecteurs a l'est) et la
+  // ligne des T le distribue vers l'ouest (utilisateur, 31/10/2026 : « ca serait pas plus simple d'inverser le sens de
+  // cette ligne » ; avant, 180 m vers l'ouest le long de H, descente au couloir x XC.resineHaut, 190 m vers l'est)
   async coke() {
     const CS = KH.filter((k) => TH(k) === 'C');
+    if (COMPACT) {
+      const ce = CS.map((k) => ({ key: 'coke ' + k, x: XH(k) - 200, k })).sort((a, b) => a.x - b.x); // d'ouest en est
+      for (const p of ce) await build(p.key, REC.merger, { x: p.x, y: YHS, z: ZHB }, 0);
+      for (const p of ce) await link('H ' + p.k + ' > coke', REC.belt, h(p.k), 'Output1', A(p.key), 'Input' + side(0, 'N'));
+      for (let i = 1; i < ce.length; i++) await link(ce[i - 1].key + ' > ' + ce[i].key, REC.belt, A(ce[i - 1].key), 'Output1', A(ce[i].key), 'Input1');
+      const haut = await build('coke descente', REC.merger, { x: XCOKE_V, y: YB2S, z: ZHB }, 0);
+      const bas = await build('coke montee haut', REC.merger, { x: XCOKE_V, y: YB2S, z: ZS2 }, 180);
+      await link(ce[ce.length - 1].key + ' > descente', REC.belt, A(ce[ce.length - 1].key), 'Output1', haut, 'Input1');
+      await link('coke descente ascenseur', REC.lift, haut, 'Output1', bas, 'Input1', { snapTolerance: 400 });
+      return;
+    }
     const pts = CS.map((k) => ({ key: 'coke ' + k, x: XH(k) - 200, k })).concat(COKE_RELAIS.map((x, i) => ({ key: 'coke relais ' + i, x })));
     for (const p of pts) await build(p.key, REC.merger, { x: p.x, y: YHS, z: ZHB }, 180);
     for (const k of CS) await link('H ' + k + ' > coke', REC.belt, h(k), 'Output1', A('coke ' + k), 'Input' + side(180, 'N'));
     for (let i = 1; i < pts.length; i++) await link(pts[i - 1].key + ' > ' + pts[i].key, REC.belt, A(pts[i - 1].key), 'Output1', A(pts[i].key), 'Input1');
-    if (COMPACT) {
-      // H au-dessus de B2 : descente de 5 m (x 53 800, a l'est du couloir de la resine x 53 000 qu'elle ne doit pas
-      // croiser, et des arrivees x 52 150 .. 52 700) jusqu'au debut de la ligne de coke des T (+13 m)
-      const haut = await build('coke descente', REC.merger, { x: XC.resineHaut, y: YB2S, z: ZHB }, 180);
-      const bas = await build('coke montee haut', REC.merger, { x: XC.resineHaut, y: YB2S, z: ZS2 }, 0);
-      await link(pts[pts.length - 1].key + ' > descente', REC.belt, A(pts[pts.length - 1].key), 'Output1', haut, 'Input1');
-      await link('coke descente ascenseur', REC.lift, haut, 'Output1', bas, 'Input1', { snapTolerance: 400 });
-      return;
-    }
     // couloir : vers le nord (cap -90) a x XC.coke, de YHS a YB2S
     const ys = [YHS, YHS - 5000, YHS - 10000];
     for (const [i, y] of ys.entries()) await build('coke couloir ' + i, REC.merger, { x: XC.coke, y, z: ZB }, -90);
@@ -289,9 +412,10 @@ const PHASES = {
     for (const k of PF) await link('H ' + k + ' > resine', REC.belt, h(k), 'Output1', A('resine ' + k), 'Input' + side(180, 'S'));
     for (let i = 1; i < pts.length; i++) await link(pts[i - 1].key + ' > ' + pts[i].key, REC.belt, A(pts[i - 1].key), 'Output1', A(pts[i].key), 'Input1');
     if (COMPACT) {
-      // H a 0 m, au nord des R : vers le sud au couloir (x 53 000, 0 m : a l'ouest de la descente du coke, pour ne pas
-      // croiser son convoyeur), un relais a mi-chemin, puis le debut de la ligne des R (fusionneur cap 0, entree nord)
-      const ymid = Math.round((YHN + YRS) / 2), xr = dx(53000);
+      // H a 0 m, au nord des R : vers le sud contre la face ouest du module (x 54 500, juste a l'ouest de la descente du
+      // residu en XRES ; utilisateur, 31/10/2026 : « on rapproche la ligne selectionnee du module » ; avant, au couloir
+      // x 53 000), un relais a mi-chemin, puis le debut de la ligne des R (fusionneur cap 0, entree nord)
+      const ymid = Math.round((YHN + YRS) / 2), xr = dx(54500);
       await build('resine couloir', REC.merger, { x: xr, y: YHN, z: ZB0 }, 90);
       await link('resine > couloir', REC.belt, A(pts[pts.length - 1].key), 'Output1', A('resine couloir'), 'Input' + side(90, 'E'));
       await build('resine relais', REC.merger, { x: xr, y: ymid, z: ZB0 }, 90);
@@ -308,10 +432,11 @@ const PHASES = {
     await build('resine haut', REC.merger, { x: XC.resine, y: YRS, z: ZB0 }, 0);
     await link('resine ascenseur', REC.lift, A('resine T'), 'Output1', A('resine haut'), 'Input1', { snapTolerance: 400 });
   },
-  // Residu au nord (+5) : jonction devant la sortie de tuyau de chaque F ; prolonge jusqu'au couloir x XC.residu
+  // Residu au nord (+5) : jonction devant la sortie de tuyau de chaque F ; prolonge jusqu'a XRES (compact : face ouest
+  // du module ; etale : couloir)
   async residu() {
     const FS = KH.filter((k) => TH(k) === 'F');
-    const J = await junctionLine('residu H', FS.map((k) => XH(k) - 200).concat([XC.residu]), YHN, ZHF);
+    const J = await junctionLine('residu H', FS.map((k) => XH(k) - 200).concat([XRES]), YHN, ZHF);
     for (const k of FS) await link('H ' + k + ' > residu', REC.pipe, h(k), 'PipeOutputFactory', J(XH(k) - 200), 'Connection2');
   },
 
@@ -347,35 +472,65 @@ const PHASES = {
     await link('colonne eau', REC.pipe, J(X_COLONNE), 'Connection3', R(X_COLONNE), 'Connection2');
     await pompe('pompe eau', REC.pump1, st.links['colonne eau'], ZF + 300, Z0);
   },
-  // Residu (-17 m, +9, au sud) : couloir (x XC.residu) depuis la ligne de H, devant les D, puis jusqu'a B2
+  // Residu (-17 m, +9, au sud) : depuis XRES (ligne de H), devant les D, puis jusqu'a B2
   async residuB1() {
     // relais (tuyaux de 56 m au plus) entre les jonctions d'eau, 4 m plus bas
-    const J = await junctionLine('residu B1', [XC.residu, dx(56900), dx(58900), dx(62900)].concat([...Array(4).keys()].map((j) => XD(j) + 600)), YB1S, ZF2);
+    const J = await junctionLine('residu B1', [XRES, dx(56900), dx(58900), dx(62900)].concat([...Array(4).keys()].map((j) => XD(j) + 600)), YB1S, ZF2);
     for (const j of [...Array(4).keys()]) await link('residu > D ' + j, REC.pipe, J(XD(j) + 600), 'Connection3', d1(j), 'PipeInputFactory1');
     // compact : H est au nord de B1, au-dessus de B2 ; il alimente la ligne des T, qui alimente celle de B1 (fluidesT)
     if (!COMPACT) await link('residu H > B1', REC.pipe, A('residu H ' + XC.residu), 'Connection3', J(XC.residu), 'Connection2');
   },
-  // Carburant (-17 m, +5, au nord des D) jusqu'au couloir x XC.carburant
+  // Carburant (-17 m, +5, au nord des D) : compact, jusqu'a X_CARB, sous une jonction de la ligne de carburant des T,
+  // reliee directement (fluidesT) ; etale, jusqu'au couloir x XC.carburant
   async carburantB1() {
-    const J = await junctionLine('carburant B1', [...Array(4).keys()].map((j) => XD(j) + 600).concat([XC.carburant, dx(58000), dx(62000)]), YB1N, ZF);
+    const J = await junctionLine('carburant B1', [...Array(4).keys()].map((j) => XD(j) + 600).concat(COMPACT ? [X_CARB] : [XC.carburant, dx(58000), dx(62000)]), YB1N, ZF);
     for (const j of [...Array(4).keys()]) await link('D ' + j + ' > carburant', REC.pipe, d1(j), 'PipeOutputFactory', J(XD(j) + 600), 'Connection2');
   },
-  // Resine a 0 m : repartiteurs devant les R (cap 0, vers l'est) depuis le haut de la montee ; broyeur au bout
+  // Resine a 0 m : repartiteurs devant les R (cap 0, vers l'est) depuis le haut de la montee ; broyeur au bout. Le
+  // dernier est intelligent : tout vers sa raffinerie, seul le trop-plein au broyeur (utilisateur, 31/10/2026 : « tu
+  // peux remplacer ce splitter par un smart et seul l'overflow va au sink » ; un repartiteur simple en envoyait la
+  // moitie au broyeur)
   async resineR() {
-    for (const k of KR) await build('resine R ' + k, REC.splitter, { x: XR(k) + 200, y: YRS, z: ZB0 }, 0);
+    const last = KR.length - 1;
+    for (const k of KR) await build('resine R ' + k, k === last ? REC.smart : REC.splitter, { x: XR(k) + 200, y: YRS, z: ZB0 }, 0);
     const W = await build('broyeur', REC.sink, BROYEUR.at, BROYEUR.yaw);
     await link('resine haut > R 0', REC.belt, A('resine haut'), 'Output1', A('resine R 0'), 'Input1');
     for (let k = 1; k < KR.length; k++) await link('resine R ' + (k - 1) + ' > ' + k, REC.belt, A('resine R ' + (k - 1)), 'Output1', A('resine R ' + k), 'Input1');
     for (const k of KR) await link('resine > R ' + k, REC.belt, A('resine R ' + k), 'Output' + side(0, 'N'), r0(k), 'Input0');
-    await link('resine > broyeur', REC.belt, A('resine R ' + (KR.length - 1)), 'Output1', W, 'Input0');
+    if (COMPACT) {
+      // fusionneur devant le broyeur : y entre aussi, par le nord, le trop-plein du caoutchouc (voir caoutchouc)
+      const MB = await build('broyeur arrivee', REC.merger, { x: XCAOUT, y: YRS, z: ZB0 }, 0);
+      await link('resine > broyeur', REC.belt, A('resine R ' + last), 'Output1', MB, 'Input1');
+      await link('broyeur arrivee > broyeur', REC.belt, MB, 'Output1', W, 'Input0');
+    } else await link('resine > broyeur', REC.belt, A('resine R ' + last), 'Output1', W, 'Input0');
+    // regles du dernier (sorties : 0 = centre Output1, broyeur ; side(0, 'N') - 1 = Output3, sa raffinerie)
+    const S = A('resine R ' + last);
+    if (!DRY && S && /Smart/.test(S)) {
+      const r = await call('smartRules', S, [{ item: 'any', output: side(0, 'N') - 1 }, { item: 'overflow', output: 0 }]);
+      console.log('resine R ' + last + ' : regles'.padEnd(34), JSON.stringify(r).slice(0, 160));
+    }
   },
-  // Caoutchouc a 0 m (au nord des R, +1, vers l'est) -> conteneur tampon
+  // Caoutchouc a 0 m (au nord des R, +1, vers l'est). Compact : repartiteur intelligent au bout, sans tampon : tout
+  // vers sa sortie nord (export), seul le trop-plein vers le broyeur de la resine (sortie sud, droit vers le fusionneur
+  // 'broyeur arrivee') (utilisateur, 31/10/2026 : « plus tampon pour le rubber, et un smart splitter envoit l'overflow du
+  // rubber dans le meme sink que la resine »). Etale : conteneur tampon.
   async caoutchouc() {
+    const last = KR.length - 1;
     for (const k of KR) await build('caoutchouc ' + k, REC.merger, { x: XR(k) + 200, y: YRN, z: ZB0 }, 0);
-    const T = await build('tampon caoutchouc', REC.container, TAMPON.at, TAMPON.yaw);
     for (const k of KR) await link('R ' + k + ' > caoutchouc', REC.belt, r0(k), 'Output1', A('caoutchouc ' + k), 'Input' + side(0, 'S'));
     for (let k = 1; k < KR.length; k++) await link('caoutchouc ' + (k - 1) + ' > ' + k, REC.belt, A('caoutchouc ' + (k - 1)), 'Output1', A('caoutchouc ' + k), 'Input1');
-    await link('caoutchouc > tampon', REC.belt, A('caoutchouc ' + (KR.length - 1)), 'Output1', T, 'Input0');
+    if (!COMPACT) {
+      const T = await build('tampon caoutchouc', REC.container, TAMPON.at, TAMPON.yaw);
+      await link('caoutchouc > tampon', REC.belt, A('caoutchouc ' + last), 'Output1', T, 'Input0');
+      return;
+    }
+    const S = await build('caoutchouc sortie', REC.smart, { x: XCAOUT, y: YRN, z: ZB0 }, 0);
+    await link('caoutchouc > sortie', REC.belt, A('caoutchouc ' + last), 'Output1', S, 'Input1');
+    await link('caoutchouc trop-plein', REC.belt, S, 'Output' + side(0, 'S'), A('broyeur arrivee'), 'Input' + side(0, 'N'));
+    if (!DRY && S && /Smart/.test(S)) {
+      const r = await call('smartRules', S, [{ item: 'any', output: side(0, 'N') - 1 }, { item: 'overflow', output: side(0, 'S') - 1 }]);
+      console.log('caoutchouc sortie : regles'.padEnd(40), JSON.stringify(r).slice(0, 160));
+    }
   },
 
   // ------------------------------------------------------------------------------------------- Rangee B2 (-17 m)
@@ -392,30 +547,48 @@ const PHASES = {
   // Residu (+5) devant PipeInputFactory, depuis le couloir ; carburant (+9) devant PipeInputFactory1, depuis le couloir,
   // prolonge au bout est (couloir est, vers les N de B3)
   async fluidesT() {
-    const R = await junctionLine('residu T', [XC.residu].concat(KT.map((k) => XT(k) + 200)), YB2S, ZF);
+    const R = await junctionLine('residu T', [XRES].concat(KT.map((k) => XT(k) + 200)), YB2S, ZF);
     for (const k of KT) await link('residu > T ' + k, REC.pipe, R(XT(k) + 200), 'Connection3', t2(k), 'PipeInputFactory');
-    // colonne entre les deux lignes, ses bouts a 20 m de leurs jonctions de tete (pas au meme point, 2 m plus bas)
-    const ys = COMPACT ? [Math.round((YB1S + YB2S) / 2)] : [YB1S - 2000, YB1S - 6000, YB2S + 2000];
-    await junctionColumn('residu couloir', XC.residu, ys, ZF2 - 200);
-    await link('residu B1 > couloir', REC.pipe, A('residu B1 ' + XC.residu), 'Connection3', A('residu couloir ' + ys[0]), 'Connection2');
-    await link('residu couloir > T', REC.pipe, A('residu couloir ' + ys[ys.length - 1]), 'Connection3', R(XC.residu), 'Connection2');
-    // compact : la ligne de residu de H (0 m, au nord) descend sur la jonction de tete de la ligne des T
-    if (COMPACT) await link('residu H > T', REC.pipe, A('residu H ' + XC.residu), 'Connection2', R(XC.residu), 'Connection3');
-    const C = await junctionLine('carburant T', [XC.carburant, XEST].concat(KT.map((k) => XT(k) + 600)), YB2S, ZF2);
+    if (COMPACT) {
+      // H (0 m, au nord) -> descente verticale 7 m au sud de sa ligne (jonctions debout a +5, -6 et -12 m) ; pied -> tete
+      // de la ligne des T a plat (-12 m) ; relais de -6 m -> vers le sud a -6 m (relais) -> tete de la ligne de B1
+      const VH = await debout('residu descente haut', { x: XRES, y: YRES_V, z: ZHF }, 'NS');
+      const VM = await debout('residu descente milieu', { x: XRES, y: YRES_V, z: ZRES }, 'NS');
+      const VB = await debout('residu descente bas', { x: XRES, y: YRES_V, z: ZF }, 'NS');
+      await link('residu H > descente', REC.pipe, A('residu H ' + XRES), 'Connection2', VH, DEBOUT.NS.N);
+      await link('residu descente haut > milieu', REC.pipe, VH, DEBOUT.NS.B, VM, DEBOUT.NS.H);
+      await link('residu descente milieu > bas', REC.pipe, VM, DEBOUT.NS.B, VB, DEBOUT.NS.H);
+      await link('residu descente > T', REC.pipe, VB, DEBOUT.NS.S, R(XRES), 'Connection3');
+      const yc = Math.round((YRES_V + YB1S) / 2);
+      const RC = await build('residu couloir ' + yc, REC.junction, { x: XRES, y: yc, z: ZRES }, 0);
+      await link('residu descente > couloir', REC.pipe, VM, DEBOUT.NS.S, RC, 'Connection3');
+      await link('residu couloir > B1', REC.pipe, RC, 'Connection2', A('residu B1 ' + XRES), 'Connection3');
+    } else {
+      // colonne entre les deux lignes, ses bouts a 20 m de leurs jonctions de tete (pas au meme point, 2 m plus bas)
+      const ys = [YB1S - 2000, YB1S - 6000, YB2S + 2000];
+      await junctionColumn('residu couloir', XRES, ys, ZF2 - 200);
+      await link('residu B1 > couloir', REC.pipe, A('residu B1 ' + XRES), 'Connection3', A('residu couloir ' + ys[0]), 'Connection2');
+      await link('residu couloir > T', REC.pipe, A('residu couloir ' + ys[ys.length - 1]), 'Connection3', R(XRES), 'Connection2');
+    }
+    const XB = COMPACT ? X_CARB : XC.carburant;
+    const C = await junctionLine('carburant T', (COMPACT ? [XEST] : [XC.carburant, XEST]).concat(KT.map((k) => XT(k) + 600)), YB2S, ZF2);
     for (const k of KT) await link('carburant > T ' + k, REC.pipe, C(XT(k) + 600), 'Connection3', t2(k), 'PipeInputFactory1');
-    await link('carburant B1 > T', REC.pipe, A('carburant B1 ' + XC.carburant), 'Connection3', C(XC.carburant), 'Connection2');
+    await link('carburant B1 > T', REC.pipe, A('carburant B1 ' + XB), 'Connection3', C(XB), 'Connection2');
   },
-  // Coke (+13) : repartiteurs cap 0 (vers l'est) depuis le haut de la montee, ascenseur vers Input1
+  // Coke (+13) : repartiteurs depuis le bas de la descente (compact : a l'est, cap 180 vers l'ouest ; etale : depuis le
+  // haut de la montee a l'ouest, cap 0 vers l'est), ascenseur vers Input1
   async cokeT() {
-    const ks = [...KT].reverse(); // d'ouest en est
-    for (const k of ks) await build('coke T ' + k, REC.splitter, { x: XT(k) - 600, y: YB2S, z: ZS2 }, 0);
+    const yaw = COMPACT ? 180 : 0, ks = COMPACT ? [...KT] : [...KT].reverse(); // dans le sens du coke
+    for (const k of ks) await build('coke T ' + k, REC.splitter, { x: XT(k) - 600, y: YB2S, z: ZS2 }, yaw);
     await link('coke montee > T ' + ks[0], REC.belt, A('coke montee haut'), 'Output1', A('coke T ' + ks[0]), 'Input1');
     for (let i = 1; i < ks.length; i++) await link('coke T ' + ks[i - 1] + ' > ' + ks[i], REC.belt, A('coke T ' + ks[i - 1]), 'Output1', A('coke T ' + ks[i]), 'Input1');
-    for (const k of ks) await link('coke > T ' + k, REC.lift, A('coke T ' + k), 'Output' + side(0, 'N'), t2(k), 'Input1', { snapTolerance: 400 });
+    for (const k of ks) await link('coke > T ' + k, REC.lift, A('coke T ' + k), 'Output' + side(yaw, 'N'), t2(k), 'Input1', { snapTolerance: 400 });
   },
-  // Turbocarburant (+5, au nord) jusqu'au couloir, puis au nord jusqu'a la ligne des K de B3
+  // Turbocarburant (+5, au nord) vers la ligne des K de B3 (+5, au sud, 5,6 m plus au nord) : compact, liaison droite au
+  // meme x (X_TURBO) entre les deux lignes (utilisateur, 31/10/2026 : « simplifie ce U aussi ») ; etale (et avant),
+  // jusqu'au couloir, au nord, puis vers l'est
   async turbo() {
-    const J = await junctionLine('turbo T', KT.map((k) => XT(k) + 600).concat([XC.carburant]), YB2N, ZF);
+    const J = await junctionLine('turbo T', KT.map((k) => XT(k) + 600).concat([COMPACT ? X_TURBO : XC.carburant]), YB2N, ZF);
     for (const k of KT) await link('T ' + k + ' > turbo', REC.pipe, t2(k), 'PipeOutputFactory', J(XT(k) + 600), 'Connection2');
   },
 
@@ -424,13 +597,18 @@ const PHASES = {
     for (const k of K3) await build('B3 ' + k + ' ' + T3(k), REC.blender, { x: X3(k), y: YB3, z: Z1 }, 180);
   },
   async recettesB3() { await recettes(K3.map((k) => ({ key: 'B3 ' + k + ' ' + T3(k), t: T3(k) }))); },
-  // K : turbo (+5) depuis le couloir, acide nitrique (+9, tete ouest libre) ; N : azote (+5) et carburant (+9) par l'est
+  // K : turbo (+5) depuis la ligne des T (voir turbo), acide nitrique (+9, tete ouest libre) ; N : azote (+5) et
+  // carburant (+9) par l'est
   async fluidesK() {
     const KS = K3.filter((k) => T3(k) === 'K');
-    const TU = await junctionLine('turbo K', [XC.carburant].concat(KS.map((k) => X3(k) + 200)), YB3S, ZF);
+    const XU = COMPACT ? X_TURBO : XC.carburant;
+    const TU = await junctionLine('turbo K', [XU].concat(KS.map((k) => X3(k) + 200)), YB3S, ZF);
     for (const k of KS) await link('turbo > K ' + k, REC.pipe, TU(X3(k) + 200), 'Connection3', b3(k), 'PipeInputFactory');
-    await link('turbo couloir', REC.pipe, A('turbo T ' + XC.carburant), 'Connection3', TU(XC.carburant), 'Connection2');
-    const NI = await junctionLine('nitrique K', [XC.residu].concat(KS.map((k) => X3(k) + 600)), YB3S, ZF2);
+    await link(COMPACT ? 'turbo T > K' : 'turbo couloir', REC.pipe, A('turbo T ' + XU), 'Connection3', TU(XU), 'Connection2');
+    // compact : l'acide arrive par la colonne du couloir ouest (couloir-ouest.js, jonction de tete du module -> cote ouest de
+    // la premiere jonction des K) ; avant le 31/10/2026, la ligne allait jusqu'au couloir de transferts (x XC.residu),
+    // bout demonte aux modules 1 et 2 par la refonte du couloir ouest
+    const NI = await junctionLine('nitrique K', (COMPACT ? [] : [XC.residu]).concat(KS.map((k) => X3(k) + 600)), YB3S, ZF2);
     for (const k of KS) await link('nitrique > K ' + k, REC.pipe, NI(X3(k) + 600), 'Connection3', b3(k), 'PipeInputFactory1');
   },
   // N (Nitro Rocket Fuel, recette alternative a debloquer) : azote et carburant
@@ -463,11 +641,16 @@ const PHASES = {
   },
   // Au nord : carburant pour fusees (+5, deux troncons) et charbon compacte (+1, vers l'ouest, sortie libre au couloir)
   async sortiesB3() {
+    // compact : les bouts des deux troncons sont les pieds des colonnes verticales des generateurs (jonctions debout)
+    if (COMPACT) await debout('fusee est ' + XGH.bas, { x: XGH.bas, y: YB3N, z: ZF }, 'EO');
     const E = await junctionLine('fusee est', SEG_EST.map((k) => X3(k) + 600).concat([XGH.bas]), YB3N, ZF);
     for (const k of SEG_EST) await link('B3 ' + k + ' > fusee', REC.pipe, b3(k), 'PipeOutputFactory', E(X3(k) + 600), 'Connection2');
+    if (COMPACT) await debout('fusee ouest ' + XGH.haut, { x: XGH.haut, y: YB3N, z: ZF }, 'EO');
     const W = await junctionLine('fusee ouest', SEG_OUEST.map((k) => X3(k) + 600).concat([XGH.haut]), YB3N, ZF);
     for (const k of SEG_OUEST) await link('B3 ' + k + ' > fusee', REC.pipe, b3(k), 'PipeOutputFactory', W(X3(k) + 600), 'Connection2');
-    const pts = K3.map((k) => ({ key: 'compacte ' + k, x: X3(k) + 200 })).concat([{ key: 'compacte sortie', x: XC.coke }]);
+    // compact : la sortie ouest du dernier fusionneur part au fusionneur de la colonne du couloir ouest (couloir-ouest.js
+    // compacte) ; avant le 31/10/2026, un fusionneur de sortie au couloir de transferts (x XC.coke), demonte aux modules 1 et 2
+    const pts = K3.map((k) => ({ key: 'compacte ' + k, x: X3(k) + 200 })).concat(COMPACT ? [] : [{ key: 'compacte sortie', x: XC.coke }]);
     for (const p of pts) await build(p.key, REC.merger, { x: p.x, y: YB3N, z: ZB }, 180);
     for (const k of K3) await link('B3 ' + k + ' > compacte', REC.belt, b3(k), 'Output1', A('compacte ' + k), 'Input' + side(180, 'S'));
     for (let i = 1; i < pts.length; i++) await link(pts[i - 1].key + ' > ' + pts[i].key, REC.belt, A(pts[i - 1].key), 'Output1', A(pts[i].key), 'Input1');
@@ -516,18 +699,21 @@ const PHASES = {
   //  - +32 m (est, x 74 400) : 2 sauts de 16 m jusqu'au bout nord du montant (collecteur de la paire 2, Connection3) ;
   //  - +64 m (ouest, x 53 400) : 78 m a monter -> sous le montant vers le sud, puis dans l'intervalle entre les paires
   //    1 et 2 (y -284 300 .. -288 700, sans generateurs) jusqu'au relais -286 500 du montant (Connection1, a l'est).
-  // Compact : les troncons de B3 sont a 5 m du collecteur nord, trop pres pour monter : la colonne part vers le sud dans
-  // son couloir (est x XEST, ouest x XC.residu), monte sous les generateurs (hors de leur aplomb) et entre dans le bout du
-  // collecteur de la paire 0 par son cote exterieur (est Connection1, ouest Connection0), le connecteur tourne vers elle.
-  // Jamais par le bout du montant (Connection2, tourne vers le sud) : il faudrait le depasser et revenir en epingle
-  // (montage de l'utilisateur, 27/10/2026). Le jeu n'impose pas de pente aux tuyaux ; tuyaux <= 54 m.
+  // Compact : les colonnes montent a la verticale au bout de leur troncon (jonction debout ; haute : relais debout a
+  // mi-hauteur, tuyaux de 39 m), hors de l'aplomb des generateurs (la haute contre leur face ouest), et entrent par le sud
+  // du haut de la colonne dans le bout nord du montant (collecteur de la paire 2, Connection3), 3,4 m plus loin
+  // (utilisateur, 31/10/2026 : « tu peux monter en vertical », « la ligne selectionnee il faudra la faire monter a la
+  // verticale aussi » ; avant, en diagonale vers le sud jusqu'au collecteur de la paire 0, par son cote exterieur). Jamais
+  // par le bout sud du montant (Connection2, tourne vers le sud) : il faudrait le depasser et revenir en epingle (montage
+  // de l'utilisateur, 27/10/2026). Le jeu n'impose pas de pente aux tuyaux ; tuyaux <= 54 m.
   async colonnes() {
-    const S = (x, y, z, inn, out) => ({ x, y, z, in: inn, out });
+    const S = (x, y, z, inn, out, axe) => ({ x, y, z, in: inn, out, axe });
+    const ZHAUT = ZG.haut + 180, ZMI = Math.round((ZF + ZHAUT) / 2);
     const CHEMINS = COMPACT ? {
-      bas: { seg: 'fusee est', pts: [S(XEST, YS - 8500, 600, 'Connection3', 'Connection2'), S(XEST, YS - 4500, 1800, 'Connection3', 'Connection2')],
-        fin: [A('collecteur bas 0 ' + XEST), 'Connection1'] },
-      haut: { seg: 'fusee ouest', pts: [S(XC.residu, YS - 9800, 1400, 'Connection3', 'Connection2'), S(XC.residu, YS - 5800, 4000, 'Connection3', 'Connection2')],
-        fin: [A('collecteur haut 0 ' + XC.residu), 'Connection0'] },
+      bas: { seg: 'fusee est', pts: [S(XEST, YB3N, ZG.bas + 180, DEBOUT.NS.B, DEBOUT.NS.S, 'NS')],
+        fin: [A('collecteur bas 2 ' + XEST), 'Connection3'] },
+      haut: { seg: 'fusee ouest', pts: [S(XGH.haut, YB3N, ZMI, DEBOUT.NS.B, DEBOUT.NS.H, 'NS'), S(XGH.haut, YB3N, ZHAUT, DEBOUT.NS.B, DEBOUT.NS.S, 'NS')],
+        fin: [A('collecteur haut 2 ' + XGH.haut), 'Connection3'] },
     } : {
       bas: { seg: 'fusee est', pts: [{ x: XEST, y: dy(-292600), z: 1100, in: 'Connection3', out: 'Connection2' }],
         fin: [A('collecteur bas 2 ' + XEST), 'Connection3'] },
@@ -538,7 +724,11 @@ const PHASES = {
     };
     for (const [niv, c] of Object.entries(CHEMINS)) {
       const keys = c.pts.map((p, i) => 'colonne ' + niv + ' ' + i);
-      for (const [i, p] of c.pts.entries()) await build(keys[i], REC.junction, { x: p.x, y: p.y, z: p.z }, 0);
+      for (const [i, p] of c.pts.entries()) {
+        if (p.axe) await debout(keys[i], { x: p.x, y: p.y, z: p.z }, p.axe);
+        else await build(keys[i], REC.junction, { x: p.x, y: p.y, z: p.z }, 0);
+      }
+      // pied : Connection2 du bout du troncon (a plat : sud ; debout : haut)
       await link('colonne ' + niv + ' pied', REC.pipe, A(c.seg + ' ' + XGH[niv]), 'Connection2', A(keys[0]), c.pts[0].in);
       for (let i = 1; i < keys.length; i++) await link('colonne ' + niv + ' ' + (i - 1) + ' > ' + i, REC.pipe, A(keys[i - 1]), c.pts[i - 1].out, A(keys[i]), c.pts[i].in);
       await link('colonne ' + niv + ' > montant', REC.pipe, A(keys[keys.length - 1]), c.pts[keys.length - 1].out, c.fin[0], c.fin[1]);
@@ -594,8 +784,9 @@ const PHASES = {
     [...Array(4).keys()].forEach((j) => plan.push([PD, d1(j)]));
     KT.forEach((k) => plan.push([k < 4 ? 'L3e' : k < 7 ? 'L3m' : 'L3w', t2(k)]));
     K3.forEach((k) => plan.push([k < 4 ? 'L3e' : k < 7 ? 'L3m' : 'L3w', b3(k)]));
-    // compact : L3e est plein (10) ; la pompe de la colonne basse va sur le poteau des generateurs au-dessus d'elle
-    plan.push([COMPACT ? 'G bas 2 0' : 'L3e', A('pompe bas 0')], ['L3w', A('pompe haut 0')], ['L3w', A('pompe haut 1')]);
+    // compact : L3e est plein (10) ; la pompe de la colonne basse va sur le poteau des generateurs au-dessus d'elle, la
+    // pompe haute de la colonne verticale (vers +30 m, a plus de 66 m de L3w) sur celui des generateurs de l'ouest
+    plan.push([COMPACT ? 'G bas 2 0' : 'L3e', A('pompe bas 0')], ['L3w', A('pompe haut 0')], [COMPACT ? 'G haut 2 3' : 'L3w', A('pompe haut 1')]);
     for (const niv of ['bas', 'haut']) {
       for (const [pi] of YM.entries()) {
         for (let q = 1; q < 4; q++) plan.push(['G ' + niv + ' ' + pi + ' ' + q, p('G ' + niv + ' ' + pi + ' ' + (q - 1))]);
@@ -637,6 +828,9 @@ const PHASES = {
   //  - acide nitrique : relais n1 (x 52 150, +13 m) -> descente a -8 m au nord (YS - 130 m) -> tete des K par l'ouest.
   // A blanc, les liaisons gardees de ces lignes entrent aussi dans le controle des croisements.
   async raccords() {
+    // REMPLACE (31/10/2026) : les arrivees de petrole, azote et charbon passent par le couloir est (couloir-est.js) ;
+    // ces raccords reposeraient les anciennes lignes par le couloir ouest et entre les modules, demontees
+    throw new Error('raccords : remplace par couloir-est.js (couloir est du carburant)');
     if (MOD !== 1 || !COMPACT) throw new Error('raccords : module 1 compact seulement');
     const G = JSON.parse(fs.readFileSync(path.join(__dirname, 'gares-carburant-state.json'), 'utf8'));
     const ga = (k) => { const a = G.actors[k]; if (!a) throw new Error('gares-carburant : ' + k + ' absent'); return a; };
@@ -694,6 +888,250 @@ const PHASES = {
     await build('nitrique bas', REC.junction, { x: dx(52150), y: YS - 13000, z: ZF2 }, 0);
     await link('nitrique n1 > bas', REC.pipe, ga('nitrique n1'), 'Connection3', A('nitrique bas'), 'Connection2');
     await link('nitrique > tete', REC.pipe, A('nitrique bas'), 'Connection1', A('nitrique K ' + XC.residu), 'Connection0');
+  },
+
+  // Raccords d'un module suivant (utilisateur, 29/10/2026 : « on demarre le module 2 de carburant », pour le caoutchouc
+  // des oscillateurs du nucleaire) : les arrivees du module precedent sont PROLONGEES vers le nord, chacune avec une
+  // sortie libre pour le module d'apres (meme principe que les modules nucleaires) :
+  //  - soufre : sortie avant libre de « soufre vers N » du precedent (x 76 600, -16 m) -> nord -> « soufre vers T » et
+  //    « soufre vers N » du module, montage du module 1 (sortie avant de « soufre vers N » libre) ;
+  //  - charbon : apres le module 1, son « charbon coin ne » (fusionneur, +4,5 m) devient un repartiteur (sud : son
+  //    arrivee, nord : ce module) ; ensuite, sortie avant libre de l'arrivee du precedent -> nord le long de x 76 000 en
+  //    pente douce -> « charbon arrivee » (repartiteur, -4 m, sortie avant libre) -> tete des N par l'est ;
+  //  - azote : Connection3 libre de « azote nord 77000 » (module 1) ou de « azote arrivee » -> nord le long de x 77 000 a
+  //    +9 m -> « azote arrivee » (-12 m, Connection3 libre) -> tete des N par l'est ;
+  //  - acide nitrique : Connection3 libre de « nitrique bas » (module 1) ou de « nitrique arrivee » -> nord le long de
+  //    x 52 150 a -8 m -> « nitrique arrivee » (Connection3 libre) -> tete des K par l'ouest ;
+  //  - petrole : Connection1 libre de la tete de la ligne de petrole du module 1 (+5 m), ou Connection3 du bout du couloir
+  //    du precedent -> couloir de jonctions a 0 m le long de x 75 400 (sous le charbon du module 1 a +4,5 m) -> tete de la
+  //    ligne de petrole par l'est. Le gisement 26_99 (600 m3/min) en garde ~210 apres les 390 du module 1.
+  async raccordsSuivant() {
+    // REMPLACE (31/10/2026) : un module suivant prend ses arrivees dans la colonne du couloir est (couloir-est.js, a
+    // prolonger : une prise par module et par produit, un etage de petrole et de soufre par module), pas dans celles du
+    // module precedent
+    throw new Error('raccordsSuivant : remplace par couloir-est.js (prises du module dans la colonne du couloir est)');
+    if (MOD < 2 || !COMPACT) throw new Error('raccordsSuivant : module compact suivant (--module=2 ou plus)');
+    // zone chargee : des pieces du precedent (16 200 au sud) au nord du module
+    const src = await require('./tracer').loadArea({ x0: dx(50000), y0: YS - 16000, x1: dx(78000), y1: YS + 17000 });
+    try { await PHASES.raccordsSuivantCorps(); } finally { await call('streamingSourceRemove', src); }
+  },
+  // corps de raccordsSuivant, appele zone chargee
+  async raccordsSuivantCorps() {
+    const FP = path.join(__dirname, 'carburant-fusee-m' + (MOD - 1) + '-state.json');
+    const P = JSON.parse(fs.readFileSync(FP, 'utf8'));
+    const saveP = () => { if (!DRY) fs.writeFileSync(FP, JSON.stringify(P, null, 1) + '\n'); };
+    const pa = (k) => { const a = P.actors[k]; if (!a) throw new Error('module ' + (MOD - 1) + ' : ' + k + ' absent'); return a; };
+    const at = async (k) => { const l = (await call('pose', pa(k))).location; return { x: Math.round(l.x), y: Math.round(l.y), z: Math.round(l.z) }; };
+    const frac = (a, b, n) => [...Array(n - 1).keys()].map((i) => Math.round(a + (b - a) * (i + 1) / n));
+    const PREM = MOD - 1 === 1;
+    // soufre
+    const s0 = await at('soufre vers N'), ysf = frac(s0.y, YB2S, 3);
+    for (const [i, y] of ysf.entries()) await build('soufre relais ' + i, REC.merger, { x: s0.x, y, z: ZB }, -90);
+    await link('soufre prec > relais 0', REC.belt, pa('soufre vers N'), 'Output1', A('soufre relais 0'), 'Input1');
+    await link('soufre relais 0 > 1', REC.belt, A('soufre relais 0'), 'Output1', A('soufre relais 1'), 'Input1');
+    const VT = await build('soufre vers T', REC.splitter, { x: s0.x, y: YB2S, z: ZB }, -90);
+    await link('soufre relais 1 > vers T', REC.belt, A('soufre relais 1'), 'Output1', VT, 'Input1');
+    await link('soufre > tete T', REC.belt, VT, 'Output' + side(-90, 'W'), A('soufre T 0'), 'Input1');
+    const VN = await build('soufre vers N', REC.splitter, { x: s0.x, y: YB3S, z: ZB }, -90);
+    await link('soufre vers T > vers N', REC.belt, VT, 'Output1', VN, 'Input1');
+    await link('soufre > tete N', REC.belt, VN, 'Output' + side(-90, 'W'), A('soufre N 0'), 'Input1');
+    // charbon
+    let cSrc, cOut, c0;
+    if (PREM) {
+      // coin du module 1 : fusionneur et ses deux convoyeurs demontes, repartiteur au meme point (cap 0, entree a l'ouest)
+      if (!P['position charbon coin ne']) { P['position charbon coin ne'] = await at('charbon coin ne'); saveP(); }
+      c0 = P['position charbon coin ne'];
+      if (DRY) {
+        console.log('charbon coin ne (module 1)'.padEnd(40), 'fusionneur a remplacer par un repartiteur');
+        PLAN['charbon coin ne prec'] = { recipe: REC.splitter, at: c0, yaw: 0, blocking: [] };
+        cSrc = planRef('charbon coin ne prec');
+      } else {
+        if (!/Splitter/.test(P.actors['charbon coin ne'])) {
+          for (const k of ['charbon e3 > coin ne', 'charbon coin ne > arrivee']) if (P.links[k]) { await call('dismantle', P.links[k], true); delete P.links[k]; saveP(); }
+          await call('dismantle', P.actors['charbon coin ne'], true); delete P.actors['charbon coin ne']; saveP();
+          await new Promise((res) => setTimeout(res, 2500));
+          const r = await call('build', REC.splitter, c0, 0, AIR);
+          report('charbon coin ne -> repartiteur (module 1)', r);
+          P.actors['charbon coin ne'] = r.actor; saveP();
+        }
+        for (const [k, from, fn, to, tn] of [['charbon e3 > coin ne', pa('charbon e3'), 'Output1', pa('charbon coin ne'), 'Input1'],
+          ['charbon coin ne > arrivee', pa('charbon coin ne'), 'Output' + side(0, 'S'), pa('charbon arrivee'), 'Input' + side(180, 'N')]]) {
+          if (P.links[k]) continue;
+          const r = await call('belt', REC.belt, from, fn, { path: to, name: tn }, {});
+          report(k + ' (module 1)', r);
+          if (!r.snapped || r.snapped.some((s) => s === null)) throw new Error(k + ' : bout non accroche ' + JSON.stringify(r.snapped));
+          P.links[k] = r.actor; saveP();
+        }
+        cSrc = pa('charbon coin ne');
+      }
+      cOut = 'Output' + side(0, 'N');
+    } else {
+      c0 = await at('charbon arrivee'); cSrc = pa('charbon arrivee'); cOut = 'Output1';
+    }
+    const ych = frac(c0.y, YB3S, 3), zch = frac(c0.z, ZS2, 3);
+    for (let i = 0; i < 2; i++) await build('charbon relais ' + i, REC.merger, { x: c0.x, y: ych[i], z: zch[i] }, -90);
+    await link('charbon prec > relais 0', REC.belt, cSrc, cOut, A('charbon relais 0'), 'Input1');
+    await link('charbon relais 0 > 1', REC.belt, A('charbon relais 0'), 'Output1', A('charbon relais 1'), 'Input1');
+    const CA = await build('charbon arrivee', REC.splitter, { x: c0.x, y: YB3S, z: ZS2 }, -90);
+    await link('charbon relais 1 > arrivee', REC.belt, A('charbon relais 1'), 'Output1', CA, 'Input1');
+    await link('charbon > tete', REC.belt, CA, 'Output' + side(-90, 'W'), A('charbon N 0'), 'Input1');
+    // azote
+    const kAz = PREM ? 'azote nord ' + dx(77000) : 'azote arrivee', a0 = await at(kAz), yaz = frac(a0.y, YB3S, 3);
+    const AZ = await junctionColumn('azote couloir', a0.x, yaz, PREM ? a0.z : 900);
+    await link('azote prec > couloir', REC.pipe, pa(kAz), 'Connection3', AZ(yaz[0]), 'Connection2');
+    await build('azote arrivee', REC.junction, { x: a0.x, y: YB3S, z: ZF }, 0);
+    await link('azote couloir > arrivee', REC.pipe, AZ(yaz[1]), 'Connection3', A('azote arrivee'), 'Connection2');
+    await link('azote > tete', REC.pipe, A('azote arrivee'), 'Connection0', A('azote N ' + XEST), 'Connection1');
+    // acide nitrique
+    const kNi = PREM ? 'nitrique bas' : 'nitrique arrivee', n0 = await at(kNi), yni = frac(n0.y, YB3S, 3);
+    const NI = await junctionColumn('nitrique couloir', n0.x, yni, ZF2);
+    await link('nitrique prec > couloir', REC.pipe, pa(kNi), 'Connection3', NI(yni[0]), 'Connection2');
+    await build('nitrique arrivee', REC.junction, { x: n0.x, y: YB3S, z: ZF2 }, 0);
+    await link('nitrique couloir > arrivee', REC.pipe, NI(yni[1]), 'Connection3', A('nitrique arrivee'), 'Connection2');
+    await link('nitrique > tete', REC.pipe, A('nitrique arrivee'), 'Connection1', A('nitrique K ' + XC.residu), 'Connection0');
+    // petrole
+    const XO = dx(75400), p0 = await at('petrole ' + dx(73200));
+    const yPrevFin = Object.keys(P.actors).filter((k) => k.startsWith('petrole couloir ')).map((k) => Number(k.split(' ').pop())).sort((a, b) => a - b)[0];
+    const yo = (PREM ? [p0.y] : []).concat(frac(PREM ? p0.y : yPrevFin, YHS, 4), [YHS]);
+    const PO = await junctionColumn('petrole couloir', XO, yo, 0);
+    if (PREM) await link('petrole prec > couloir', REC.pipe, pa('petrole ' + dx(73200)), 'Connection1', PO(yo[0]), 'Connection0');
+    else await link('petrole prec > couloir', REC.pipe, pa('petrole couloir ' + yPrevFin), 'Connection3', PO(yo[0]), 'Connection2');
+    await link('petrole couloir > tete', REC.pipe, PO(YHS), 'Connection0', A('petrole ' + dx(73200)), 'Connection1');
+  },
+
+  // Conduites refaites sur un module compact deja construit (voir remplacer) :
+  //  - montantHaut : montant des generateurs du haut et sa colonne, du couloir du residu (x XC.residu) a la face ouest
+  //    des generateurs, colonne verticale (XGH) ;
+  //  - colonneBas : colonne des generateurs du bas (x XEST), verticale ;
+  //  - residuOuest : bouts des lignes de residu et leurs liaisons, du couloir a la face ouest du module (XRES) ;
+  //  - cokeEst : ligne de coke inversee (voir coke), par refaire ;
+  //  - turboDirect : turbocarburant des T aux K sans passer par le couloir (voir turbo), par refaire ;
+  //  - carburantDirect : carburant dilue de B1 aux T sans passer par le couloir (voir X_CARB), par refaire ;
+  //  - resineOuest : descente de la resine contre la face ouest du module (voir resine), par refaire.
+  async montantHaut() {
+    await remplacer('montantHaut', {
+      tags: ['circuit:carburant-generateurs-haut', 'role:conduite'],
+      bout: 'fusee ouest ' + XC.residu,
+      garde: ['fusee ouest ' + (X3(SEG_OUEST[SEG_OUEST.length - 1]) + 600)].concat(YM.map((y, p) => 'collecteur haut ' + p + ' ' + XG(KG.length - 1))),
+      cles: new RegExp('^((colonne|pompe|montant) haut |(fusee ouest|collecteur haut \\d) (\\d+ > )?' + XC.residu + '$)'),
+      phases: ['sortiesB3', 'collecteurs', 'colonnes', 'courant'],
+    });
+  },
+  async colonneBas() {
+    await remplacer('colonneBas', {
+      tags: ['circuit:carburant-generateurs-bas', 'role:conduite'],
+      bout: 'fusee est ' + XGH.bas,
+      garde: ['fusee est ' + (X3(SEG_EST[0]) + 600), 'collecteur bas 0 ' + XGH.bas],
+      cles: new RegExp('^((colonne|pompe) bas |fusee est ' + XGH.bas + '( > \\d+)?$)'),
+      phases: ['sortiesB3', 'colonnes', 'courant'],
+    });
+  },
+  async residuOuest() {
+    const FS = KH.filter((k) => TH(k) === 'F');
+    await remplacer('residuOuest', {
+      tags: ['circuit:carburant-residu', 'role:conduite'],
+      bout: 'residu H ' + XC.residu,
+      garde: ['residu H ' + (XH(FS[FS.length - 1]) - 200), 'residu T ' + (XT(KT[KT.length - 1]) + 200), 'residu B1 ' + dx(56900)],
+      cles: new RegExp('^(residu (H|T|B1) (\\d+ > )?' + XC.residu + '|residu H > T|residu couloir.*|residu B1 > couloir)$'),
+      phases: ['residu', 'residuB1', 'fluidesT'],
+    });
+  },
+  async cokeEst() {
+    await refaire('cokeEst', { tags: ['circuit:carburant-coke', 'role:ligne'], cles: /^(coke .*|H \d+ > coke)$/, phases: ['coke', 'cokeT'] });
+  },
+  // turbocarburant : demi-tour par le couloir remplace par la liaison droite (voir turbo) ; les tuyaux des deux lignes
+  // qui passent par X_TURBO sont refaits avec leur jonction
+  async turboDirect() {
+    const T7 = XT(KT.length - 3) + 600, T8 = XT(KT.length - 2) + 600, K7 = X3(K3.length - 2) + 200, K8 = X3(K3.length - 1) + 200;
+    await refaire('turboDirect', {
+      tags: ['circuit:carburant-turbo', 'role:conduite'],
+      cles: new RegExp('^(turbo (T|K) (\\d+ > )?' + XC.carburant + '|turbo couloir|turbo T ' + T7 + ' > ' + T8 + '|turbo K ' + K7 + ' > ' + K8 + ')$'),
+      phases: ['turbo', 'fluidesK'],
+    });
+  },
+  // resine : descente vers les R ramenee du couloir a la face ouest du module (voir resine)
+  async resineOuest() {
+    await refaire('resineOuest', {
+      tags: ['circuit:carburant-resine', 'role:ligne'],
+      cles: /^(resine (couloir|relais|haut)|resine > couloir|resine couloir > relais|resine relais > haut|resine haut > R 0)$/,
+      phases: ['resine', 'resineR'],
+    });
+  },
+  // resine : dernier repartiteur remplace par un repartiteur intelligent (voir resineR) ; ses trois convoyeurs demontes
+  // d'abord (un repartiteur demonte entre deux convoyeurs les recoudrait), puis reposes
+  async resineTropPlein() {
+    const d = KR.length - 1;
+    await refaire('resineTropPlein', {
+      tags: ['circuit:carburant-resine', 'role:ligne'],
+      cles: new RegExp('^(resine R ' + d + '|resine R ' + (d - 1) + ' > ' + d + '|resine > broyeur|resine > R ' + d + ')$'),
+      phases: ['resineR'],
+    });
+  },
+  // caoutchouc : tampon, ancien repartiteur et second broyeur remplaces par la sortie de caoutchouc (voir caoutchouc).
+  // L'ancienne sortie est retrouvee en suivant les convoyeurs depuis le dernier fusionneur de caoutchouc, jusqu'au pied
+  // de l'export (fusionneur dont la sortie monte par un ascenseur), garde ; le convoyeur de la resine vers le broyeur
+  // est refait par le fusionneur d'arrivee. L'export repart de la sortie nord du repartiteur : ascenseur de 5 m,
+  // relais, entree est du pied de l'export.
+  async caoutchoucSortie() {
+    if (!COMPACT) throw new Error('caoutchoucSortie : modules compacts seulement');
+    etiquettes('module:carburant-' + MOD, 'circuit:carburant-caoutchouc', 'role:ligne');
+    const src = await require('./tracer').loadArea({ x0: dx(60000), y0: YS - 3500, x1: dx(70000), y1: YS + 1500 });
+    const autreC = async (comp) => { const s = String((await call('dump', comp, 1, 3, ['mConnectedComponent'])).mConnectedComponent || ''); return s ? { o: s.slice(0, s.lastIndexOf('.')), c: s.slice(s.lastIndexOf('.') + 1) } : null; };
+    try {
+      st.migrations = st.migrations || {};
+      if (!st.migrations.caoutchoucSortie) {
+        const c6 = st.actors['caoutchouc ' + (KR.length - 1)], first = await autreC(c6 + '.Output1');
+        if (!first) throw new Error('sortie du dernier fusionneur de caoutchouc libre');
+        const vus = [first.o], file = [first.o];
+        let pied = null;
+        while (file.length) {
+          const a = file.shift();
+          if (!/Build_(ConveyorBelt|ConveyorAttachment|StorageContainer|ResourceSink)/.test(a)) throw new Error('ancienne sortie : piece inattendue ' + short(a));
+          for (const c of (await call('connections', a)).filter((x) => x.connected && !/Power/.test(x.name))) {
+            const b = await autreC(a + '.' + c.name);
+            if (!b || b.o === c6 || b.o === pied || vus.includes(b.o)) continue;
+            if (/Merger/.test(b.o)) { const o = await autreC(b.o + '.Output1'); if (o && /Lift/.test(o.o)) { pied = b.o; continue; } }
+            vus.push(b.o); file.push(b.o);
+          }
+          if (vus.length > 15) throw new Error('ancienne sortie : plus de 15 pieces, arret');
+        }
+        if (!pied) throw new Error('pied de l\'export introuvable');
+        console.log('ancienne sortie :', vus.length, 'pieces :', vus.map(short).join(' '));
+        console.log('pied de l\'export garde :', short(pied));
+        st.actors['caoutchouc export pied'] = pied;
+        const avant = st.links['resine > broyeur'];
+        if (!DRY) {
+          const tous = vus.concat(avant ? [avant] : []), ordre = tous.filter((a) => /ConveyorBelt/.test(a)).concat(tous.filter((a) => !/ConveyorBelt/.test(a)));
+          for (const a of ordre) { try { await call('dismantle', a, true); } catch (e) { console.log('   ', short(a), ': deja absent (' + e.message + ')'); } }
+        }
+        const vieux = new Set(vus);
+        for (const t of ['actors', 'links']) for (const [k, v] of Object.entries(st[t])) if (vieux.has(v) || /^(tampon caoutchouc|caoutchouc > tampon|resine > broyeur)$/.test(k)) delete st[t][k];
+        if (!DRY) {
+          st.migrations.caoutchoucSortie = true; save();
+          console.log('ancienne sortie demontee');
+          await new Promise((res) => setTimeout(res, 2500));
+        }
+      }
+      for (const ph of ['resineR', 'caoutchouc']) { console.log('--- ' + ph); await PHASES[ph](); }
+      console.log('--- export');
+      const S = A('caoutchouc sortie');
+      const X = await build('caoutchouc export relais', REC.merger, { x: XCAOUT, y: YRN, z: ZB0 + 500 }, 180);
+      await link('caoutchouc export ascenseur', REC.lift, S, 'Output' + side(0, 'N'), X, 'Input' + side(180, 'N'), { snapTolerance: 400 });
+      // entree du pied tournee vers le relais (a l'est) : le pied n'a pas le meme cap a tous les modules
+      const pied = st.actors['caoutchouc export pied'];
+      const ent = (await call('connections', pied)).find((c) => c.direction === 'input' && c.normal.x > 0.9);
+      if (!ent) throw new Error('pied de l\'export : pas d\'entree tournee vers l\'est');
+      await link('caoutchouc > export', REC.belt, X, 'Output1', pied, ent.name);
+    } finally { await call('streamingSourceRemove', src); }
+  },
+  // carburant dilue : demi-tour par le couloir remplace par la liaison directe de B1 aux T (voir X_CARB)
+  async carburantDirect() {
+    const vieux = [XC.carburant, dx(58000), dx(62000)].join('|');
+    await refaire('carburantDirect', {
+      tags: ['circuit:carburant-dilue', 'role:conduite'],
+      cles: new RegExp('^(carburant (B1|T) (\\d+ > )?(' + vieux + ')|carburant B1 > T)$'),
+      phases: ['carburantB1', 'fluidesT'],
+    });
   },
 
   // Toutes les phases dans l'ordre de construction, zone chargee par une source de streaming ; a blanc (--dry), puis

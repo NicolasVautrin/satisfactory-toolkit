@@ -1,0 +1,63 @@
+{
+ "nom": "e126-circuits",
+ "note": "Pile du couloir de N266 E126 (x 1 217, pied a 8 m) : minerai de cuivre a l'etage 1 (module-circuits-e126.js, phase tronc), fer aux etages 2 a 5 (module-fer-e126.js, phase pile).",
+ "colonnes": [
+  {
+   "x": 121700,
+   "y": -270000,
+   "base": 800
+  },
+  {
+   "x": 121700,
+   "y": -272800,
+   "base": 800
+  },
+  {
+   "x": 121700,
+   "y": -275600,
+   "base": 800
+  }
+ ],
+ "lignes": [
+  {
+   "id": "cu-b2",
+   "etage": 1,
+   "de": "Build_StorageContainerMk2_C_2145816273.Output2",
+   "entree": 0,
+   "sortie": 1,
+   "a": "Build_ConveyorAttachmentSplitter_C_2147140223.Input1"
+  },
+  {
+   "id": "fer-r1-nord",
+   "etage": 2,
+   "de": "Build_StorageContainerMk2_C_2145816197.Output1",
+   "entree": 0,
+   "sortie": 1,
+   "a": "Build_ConveyorAttachmentSplitter_C_2146213680.Input1"
+  },
+  {
+   "id": "fer-r1-sud",
+   "etage": 3,
+   "de": "Build_StorageContainerMk2_C_2145816197.Output2",
+   "entree": 0,
+   "sortie": 0,
+   "a": "Build_ConveyorAttachmentSplitter_C_2146165345.Input1"
+  },
+  {
+   "id": "fer-r2-sud",
+   "etage": 4,
+   "de": "Build_ConveyorLiftMk6_C_2146251111.ConveyorAny1",
+   "entree": 0,
+   "sortie": 1,
+   "a": "Build_ConveyorAttachmentSplitter_C_2146155074.Input1"
+  },
+  {
+   "id": "fer-r2-nord",
+   "etage": 5,
+   "de": "Build_ConveyorLiftMk6_C_2146210672.ConveyorAny1",
+   "entree": 0,
+   "sortie": 2,
+   "a": "Build_ConveyorAttachmentSplitter_C_2146213286.Input1"
+  }
+ ]
+}

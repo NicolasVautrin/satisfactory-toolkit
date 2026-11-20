@@ -1,0 +1,41 @@
+{
+ "nom": "couloir-pub-m3",
+ "colonnes": [
+  {
+   "x": -78000,
+   "y": -295900,
+   "base": 5700,
+   "dir": {
+    "x": 0,
+    "y": 1
+   },
+   "socle": -6
+  }
+ ],
+ "lignes": [
+  {
+   "id": "poutres",
+   "etage": 7,
+   "de": "pile:pile-couloir-bande-m3.json",
+   "entree": 0,
+   "sortie": 0,
+   "a": "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_2140448365.Input1"
+  },
+  {
+   "id": "em-pu",
+   "etage": 15,
+   "de": "pile:pile-couloir-bande-m3.json",
+   "entree": 0,
+   "sortie": 0,
+   "a": "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_2140447953.Input1"
+  },
+  {
+   "id": "dissipateurs",
+   "etage": 17,
+   "de": "pile:pile-couloir-bande-m3.json",
+   "entree": 0,
+   "sortie": 0,
+   "a": "/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_2140447670.Input1"
+  }
+ ]
+}
