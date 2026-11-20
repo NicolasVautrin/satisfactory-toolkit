@@ -1,0 +1,11 @@
+# Plan de la carte : on versionne les scripts et les petites donnees d'entree lues en jeu. Les sorties de la chaine
+# (passe*.json, reste*.json, solutions, journaux, modeles .lp) se regenerent ; carte-sites.json et eau-masque.json
+# (23 Mo) se regenerent par carte-gisements.js et carte-eau.js.
+*
+!.gitignore
+!README.md
+!*.js
+!*.py
+!*.ps1
+!piles.json
+!aval-extracteurs.json
