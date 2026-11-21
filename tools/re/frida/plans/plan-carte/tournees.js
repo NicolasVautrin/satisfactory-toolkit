@@ -32,14 +32,22 @@ const DESC = { 'lingots de caterium': 'Desc_GoldIngot_C', 'poutres moulees': 'De
 // HARDCODE (estimation) : pile 100 pour un objet absent de piles.json (charbon compacte), a relire en jeu par stackSize
 const pile = (item) => PILES[DESC[item.replace(/ \(nucleaire\)$/, '')]] || 100;
 const { paires } = J('gares-plan-' + R + '.json');
+// FLUIDES (utilisateur, 21/11/2026 : « les wagons fluid peuvent pas etre partages », « et meme un wagon fluid ne peut
+// transporter qu'un seul type de fluid sur une tournee ») : un wagon de fluide est un autre vehicule qu'un wagon de
+// marchandises ; il ne se partage jamais avec d'autres objets, et son rang dans le train ne porte qu'un fluide sur toute la
+// tournee. Fluide = marque « fluide » du registre (juge-tournees.js), sinon nom connu.
+const NOMS_FLUIDES = new Set(['azote', 'petrole', 'pétrole', 'carburant', 'acide nitrique', 'acide sulfurique', 'eau', 'carburant pour fusees', 'carburant ionise', 'gaz azote']);
 // poles de gare actifs et flux (objet, origine -> destination, quais, debit)
 const hubs = []; const hub = (p) => { let h = hubs.findIndex((q) => Math.hypot(q.x - p.x, q.y - p.y) < 50000); if (h < 0) { hubs.push({ x: p.x, y: p.y }); h = hubs.length - 1; } return h; };
 const flux = [];
+let internes = 0;
 for (const p of paires) for (const it of p.items) {
   const o = hub(p.a), d = hub(p.b); const item = it.item.replace(/ \(nucleaire\)$/, '');
+  if (o === d) { internes += it.q; continue; } // deux zones a moins de 500 m : meme pole, l'echange se fait par convoyeur
   const f = flux.find((x) => x.o === o && x.d === d && x.item === item);
-  if (f) { f.quais += it.quais; f.q += it.q; } else flux.push({ k: flux.length, o, d, item, quais: it.quais, q: it.q });
+  if (f) { f.quais += it.quais; f.q += it.q; } else flux.push({ k: flux.length, o, d, item, quais: it.quais, q: it.q, fluide: !!it.fluide || NOMS_FLUIDES.has(item) });
 }
+if (internes) console.log('flux entre zones d un meme pole (moins de 500 m, par convoyeur) :', Math.round(internes), '/min');
 // 1 600 /min au plus par quai, pur ou partage (utilisateur, 20/11/2026 : « caoutchouc 1755 /min, c'est trop, on a dit
 // 1600/min max ») : un flux pur recoit au moins ceil(debit / 1 600) wagons, meme si sa passe lui en comptait moins
 const QUAI_MAX = arg('quai-max', 1600);
@@ -62,14 +70,14 @@ if (MIX > 0) {
   for (const fs_ of groupes.values()) {
     const bins = [];
     for (const f of [...fs_].sort((a, b) => b.q - a.q)) {
-      if (f.q > MIX) { garde.push(f); continue; }
+      if (f.q > MIX || f.fluide) { garde.push(f); continue; } // fluide : wagon a lui seul
       const b = bins.find((x) => x.q + f.q <= MIX && x.m.length < OBJMAX);
       if (b) { b.q += f.q; b.m.push(f); } else bins.push({ q: f.q, m: [f] });
     }
     for (const b of bins) {
       if (b.m.length === 1) { garde.push(b.m[0]); continue; }
       const purs = b.m.reduce((s, f) => s + f.quais, 0);
-      mixtes.push({ o: b.m[0].o, d: b.m[0].d, item: 'mixte (' + b.m.map((f) => f.item + ' ' + Math.round(f.q)).join(' + ') + ')', quais: 1, q: b.q, sw: b.m.reduce((s, f) => s + f.q / pile(f.item), 0), purs });
+      mixtes.push({ o: b.m[0].o, d: b.m[0].d, item: 'mixte (' + b.m.map((f) => f.item + ' ' + Math.round(f.q)).join(' + ') + ')', quais: 1, q: b.q, sw: b.m.reduce((s, f) => s + f.q / pile(f.item), 0), purs, objets: b.m.map((f) => ({ item: f.item, q: Math.round(f.q * 10) / 10 })) });
     }
   }
   const eco = mixtes.reduce((s, m) => s + m.purs - 1, 0);
@@ -83,10 +91,10 @@ console.log('R', R, 'm :', hubs.length, 'poles de gare actifs,', flux.length, 'f
 function routes(relais) {
   const jambes = [], jk = new Map();
   // q : debit du flux direct de la jambe (affiche sur la carte pour chaque wagon)
-  const jambe = (o, d, item, sw, q = 0) => { const k = o + '>' + d + '|' + item; let j = jk.get(k); if (!j) { j = { k: jambes.length, o, d, item, sw: 0, q: 0 }; jambes.push(j); jk.set(k, j); } j.sw = Math.max(j.sw, sw); j.q += q; return j; };
+  const jambe = (o, d, item, sw, q = 0, fluide = false, objets = null) => { const k = o + '>' + d + '|' + item; let j = jk.get(k); if (!j) { j = { k: jambes.length, o, d, item, sw: 0, q: 0, fluide, objets }; jambes.push(j); jk.set(k, j); } j.sw = Math.max(j.sw, sw); j.q += q; return j; };
   const RT = flux.map((f) => {
-    const qw = f.sw; const rs = [{ i: 0, via: null, j: [jambe(f.o, f.d, f.item, qw, f.q)] }];
-    if (relais) for (let h = 0; h < hubs.length; h++) if (h !== f.o && h !== f.d && dist(f.o, h) + dist(h, f.d) <= DETOUR * dist(f.o, f.d)) rs.push({ i: rs.length, via: h, j: [jambe(f.o, h, f.item, qw), jambe(h, f.d, f.item, qw)] });
+    const qw = f.sw; const rs = [{ i: 0, via: null, j: [jambe(f.o, f.d, f.item, qw, f.q, f.fluide, f.objets || null)] }];
+    if (relais) for (let h = 0; h < hubs.length; h++) if (h !== f.o && h !== f.d && dist(f.o, h) + dist(h, f.d) <= DETOUR * dist(f.o, f.d)) rs.push({ i: rs.length, via: h, j: [jambe(f.o, h, f.item, qw, 0, f.fluide), jambe(h, f.d, f.item, qw, 0, f.fluide)] });
     return { f, rs };
   });
   return { jambes, RT };
@@ -138,7 +146,18 @@ function resoudre(nom, K, mixte, relais, depart) {
     fichierDepart = S + 'tournees-depart.json'; fs.writeFileSync(fichierDepart, JSON.stringify(cols));
   }
   const L = ['Minimize', ' obj:' + C.map((c, t) => T(GARE * c.cyc.length + KM * c.km, 'x_' + t)).join('') + (relais ? RT.flatMap((r) => r.rs.filter((x) => x.via != null).map((x) => T(RELAIS, rv(r, x.i)))).join('') : ''), 'Subject To'];
-  C.forEach((c, t) => { for (let i = 0; i < c.cyc.length; i++) { const sv = c.servis.filter((s) => s.occ.includes(i)); if (sv.length) L.push(' o_' + t + '_' + i + ':' + sv.map((s) => T(1, 'w_' + t + '_' + s.j.k)).join('') + T(-4, 'x_' + t) + ' <= 0'); } });
+  // rangs par sorte de wagon : solides (partageables d'un troncon a l'autre) et un rang par fluide ; une seule sorte sur la
+  // ligne : 4 wagons par train, comme avant ; sinon rangs g_<ligne>_<sorte>, 4 par train en tout
+  const sorte = (j) => (j.fluide ? 'f' + j.item : 's'), rangs = [];
+  C.forEach((c, t) => {
+    const ss = [...new Set(c.servis.map((s) => sorte(s.j)))];
+    const rv_ = (x) => 'g_' + t + '_' + ss.indexOf(x);
+    for (let i = 0; i < c.cyc.length; i++) for (const x of ss) {
+      const sv = c.servis.filter((s) => s.occ.includes(i) && sorte(s.j) === x);
+      if (sv.length) L.push(' o_' + t + '_' + i + '_' + ss.indexOf(x) + ':' + sv.map((s) => T(1, 'w_' + t + '_' + s.j.k)).join('') + (ss.length === 1 ? T(-4, 'x_' + t) : T(-1, rv_(x))) + ' <= 0');
+    }
+    if (ss.length > 1) { L.push(' r_' + t + ':' + ss.map((x) => T(1, rv_(x))).join('') + T(-4, 'x_' + t) + ' <= 0'); for (const x of ss) rangs.push(rv_(x)); }
+  });
   // chaque jambe : wagons des lignes >= wagons des routes qui l'empruntent ; chaque flux : ses quais repartis sur ses routes
   for (const j of jambes) {
     const ws = C.flatMap((c, t) => (c.servis.some((s) => s.j === j) ? ['w_' + t + '_' + j.k] : []));
@@ -149,9 +168,9 @@ function resoudre(nom, K, mixte, relais, depart) {
   // ajout ligne a ligne : L.push(...tableau) depasse la pile d'appel a 105 000 candidates (tournees de 5 arrets, 19/11)
   const ajoute = (...tabs) => { for (const tab of tabs) for (const x of tab) L.push(x); };
   L.push('Bounds');
-  ajoute(C.map((c, t) => ' 0 <= x_' + t + ' <= 10'), C.flatMap((c, t) => c.servis.map((s) => ' 0 <= w_' + t + '_' + s.j.k + ' <= 16')), RT.flatMap((r) => r.rs.map((x) => ' 0 <= ' + rv(r, x.i) + ' <= 16')));
+  ajoute(C.map((c, t) => ' 0 <= x_' + t + ' <= 10'), C.flatMap((c, t) => c.servis.map((s) => ' 0 <= w_' + t + '_' + s.j.k + ' <= 16')), RT.flatMap((r) => r.rs.map((x) => ' 0 <= ' + rv(r, x.i) + ' <= 16')), rangs.map((g) => ' 0 <= ' + g + ' <= 40'));
   L.push('General');
-  ajoute(C.map((c, t) => ' x_' + t), C.flatMap((c, t) => c.servis.map((s) => ' w_' + t + '_' + s.j.k)), RT.flatMap((r) => r.rs.map((x) => ' ' + rv(r, x.i))));
+  ajoute(C.map((c, t) => ' x_' + t), C.flatMap((c, t) => c.servis.map((s) => ' w_' + t + '_' + s.j.k)), RT.flatMap((r) => r.rs.map((x) => ' ' + rv(r, x.i))), rangs.map((g) => ' ' + g));
   L.push('End');
   fs.writeFileSync(S + 'tournees.lp', L.join('\n'));
   // --cpsat <s> (utilisateur, 20/11/2026 : « est ce que CP-SAT serait meilleur sur ce genre de pb ? ») : CP-SAT au lieu de
@@ -195,4 +214,4 @@ const best = res.reduce((a, b) => (b.gares < a.gares ? b : a));
 console.log('== lignes de', best.nom);
 for (const l of best.lignes.sort((a, b) => b.cyc.length - a.cyc.length)) console.log('  ', (l.x > 1 ? l.x + ' x ' : '') + l.cyc.map(nm).join(' -> ') + ' -> (retour)', '|', l.km.toFixed(1), 'km |', l.tpm.toFixed(2), 'trains/min |', l.w.map((x) => x.j.item + ' ' + nm(x.j.o) + '>' + nm(x.j.d) + (x.w > 1 ? ' (' + x.w + ' wagons)' : '')).join(', '));
 if (best.corresp.length) console.log('== correspondances :', best.corresp.map((c) => c.f.item + ' ' + nm(c.f.o) + ' > ' + nm(c.via) + ' > ' + nm(c.f.d) + (c.w > 1 ? ' (' + c.w + ' wagons)' : '')).join(' | '));
-fs.writeFileSync(S + 'tournees-' + R + '.json', JSON.stringify({ hubs, res: res.map((r) => ({ nom: r.nom, gares: r.gares, corresp: r.corresp.map((c) => ({ item: c.f.item, o: c.f.o, via: c.via, d: c.f.d, w: c.w })), lignes: r.lignes.map((l) => ({ cyc: l.cyc, x: l.x, km: l.km, tpm: l.tpm, w: l.w.map((x) => ({ item: x.j.item, o: x.j.o, d: x.j.d, w: x.w, q: Math.round(x.j.q) })) })) })) }));
+fs.writeFileSync(S + 'tournees-' + R + '.json', JSON.stringify({ hubs, res: res.map((r) => ({ nom: r.nom, gares: r.gares, corresp: r.corresp.map((c) => ({ item: c.f.item, o: c.f.o, via: c.via, d: c.f.d, w: c.w })), lignes: r.lignes.map((l) => ({ cyc: l.cyc, x: l.x, km: l.km, tpm: l.tpm, w: l.w.map((x) => ({ item: x.j.item, o: x.j.o, d: x.j.d, w: x.w, q: Math.round(x.j.q), ...(x.j.fluide ? { fluide: true } : {}), ...(x.j.objets ? { objets: x.j.objets } : {}) })) })) })) }));

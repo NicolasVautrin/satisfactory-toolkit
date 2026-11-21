@@ -27,6 +27,10 @@
 //    plan_objet, plan_recette (machines a 100 % par recette), plan_flux (debit par machine, < 0 consomme ; PowerUnit en
 //    MW), plan_extraction, plan_sink (debit et points), plan_generateur ; vue plan_ecart : plan contre machines en place
 //    (recette ramenee au nom court : la sauvegarde ecrit le chemin complet, le journal le nom court) ;
+//  - eau (plan-carte/eau-base.js ; utilisateur, 21/11/2026 : « tu as conserve la data sur l'eau dans la base ? »), gardee
+//    d'un chargement a l'autre : eau_volume = volumes d'eau du jeu (FGWaterVolume : position, lacet, boite locale lue en
+//    jeu, plus petite que le vrai volume) ; eau_emplacement = emplacements d'extracteur d'eau (reseau de 20 m) juges en
+//    jeu par une pose a blanc, terrain charge (ok, rotation acceptee, refus du jeu, essais tournes) ;
 //  - journal : evenements appliques ; remplacement : retrait + ajout simultanes aux memes raccords (montee de gamme) ;
 //  - meta : releve courant (sauvegarde, date), dernier evenement applique.
 'use strict';
@@ -70,6 +74,8 @@ create table if not exists train(path text primary key, nom text, arrets text, r
 create table if not exists rail_circuit(graphe integer primary key, circuit integer);
 create table if not exists courbe(piece text primary key, points text, haut text);
 create table if not exists leger(classe text, idx integer, x real, y real, z real, cap real, primary key(classe, idx));
+create table if not exists eau_volume(path text primary key, x real, y real, z real, yaw real, min_x real, min_y real, min_z real, max_x real, max_y real, max_z real, releve integer);
+create table if not exists eau_emplacement(x real, y real, sorte text, niveau real, ok integer, rot real, refus text, essais text, releve integer, primary key(x, y));
 create index if not exists leger_x on leger(classe, x);
 create index if not exists piece_x on piece(x);
 create table if not exists registre(nom text primary key, genre text, regle text, note text, cree integer, valide integer, empreinte text);
