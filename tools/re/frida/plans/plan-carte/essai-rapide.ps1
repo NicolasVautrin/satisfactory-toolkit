@@ -88,8 +88,13 @@ for ($i = $debut; $i -lt $etapes.Count; $i++) {
   # etape de reprise : solution precedente comme point de depart
   $repart = $Depuis -and $i -eq $debut -and (Test-Path "$n-sol.json")
   if ($repart) { Copy-Item "$n-sol.json" "$n-depart.json"; $env:DEPART = "$dir\$n-depart.json" }
+  # passe 4 a son plafond, sans arret sur ralentissement (20/11/2026 : la chaine du soir l'avait coupee a 675 s et 68,9 %
+  # d'ecart, contre 1 040 s et 32,5 % au tour precedent ; manques en cascade jusqu'au haut du plan ; « go relance depuis la
+  # passe 4 »)
+  if ($n -eq 'passe4') { Remove-Item Env:STAGNATION -ErrorAction SilentlyContinue }
   node "$n.js" @a *> "chaine-$n.log"
   $code = $LASTEXITCODE
+  $env:STAGNATION = '480'
   Remove-Item Env:DEPART -ErrorAction SilentlyContinue
   if ($n -eq 'passe-modules' -or $n -eq 'passe1') { Copy-Item "chaine-$n.log" "chaine-$n-$($i + 1).log" }
   "$n : code $code en $([math]::Round(((Get-Date) - $t0).TotalSeconds)) s" | Add-Content rapide.log

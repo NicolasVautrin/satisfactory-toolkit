@@ -53,7 +53,11 @@ console.log('petrole libre :', Math.round(points.reduce((a, b) => a + b.q, 0)), 
 const T = (k, v) => (k >= 0 ? ' + ' : ' - ') + Math.abs(+k.toFixed(6)) + ' ' + v;
 // residu lourd en modules de 6 raffineries (180 petrole), comme les autres (utilisateur, 20/11/2026 : « y'a pas moyen de
 // reduire le module petrole /3 ? ») ; avant : 18 raffineries (540)
-const MOD = { kh: 180, kr: 120, kf: 600, kp: 360, krr: 360, kc: 720 };
+// --diviseur N (utilisateur, 20/11/2026 : « pour le module de petro-chimie y'a pas moyen de reduire par 2 ou 3 la
+// taille ? ») : modules de 6 / N machines ; MACHINES = machines par module
+// modules de 2 machines par defaut depuis le 20/11 (essai : 902 machines au lieu de 936 a debits egaux, 886 utiles)
+const DIV = arg('diviseur', 3), MACHINES = 6 / DIV;
+const MOD = Object.fromEntries(Object.entries({ kh: 180, kr: 120, kf: 600, kp: 360, krr: 360, kc: 720 }).map(([k, v]) => [k, v / DIV]));
 const L = ['Minimize', ' obj:' + grp.map((g, s) => T(F, 'o_' + s) + Object.keys(MOD).map((m) => T(50, m + '_' + s)).join('') + T(1, 'c_' + s)).join('') + T(1e6, 'm_cao') + T(1e6, 'm_pla') + T(1e6, 'm_coke'), 'Subject To'];
 grp.forEach((g, s) => {
   L.push(' pet_' + s + ': 1 c_' + s + ' <= ' + g.q.toFixed(3));
@@ -71,6 +75,32 @@ grp.forEach((g, s) => {
   L.push(' ouv_' + s + ': 1 c_' + s + ' - ' + g.q.toFixed(3) + ' o_' + s + ' <= 0');
 });
 L.push(' dcao:' + grp.map((g, s) => T(1, 'ca_' + s)).join('') + ' + 1 m_cao >= ' + BESOIN.cao, ' dpla:' + grp.map((g, s) => T(1, 'pl_' + s)).join('') + ' + 1 m_pla >= ' + BESOIN.pla, ' dcoke:' + grp.map((g, s) => T(1, 'pc_' + s)).join('') + ' + 1 m_coke >= ' + BESOIN.coke.toFixed(3));
+// CONSOMMATEURS (utilisateur, 20/11/2026 : « quand tu lances la petrochimie, le solveur sait ou va etre consomme le
+// caoutchouc ? », puis « oui ajoute le avant de relancer ») : consommateurs de l'essai precedent, comme les poles de gare
+// ponderes par les flux de la passe precedente : passe4.json (oscillateurs 7 et ordinateurs 6 caoutchouc par unite),
+// passe5-*.json (cadres polyvalents 4 et moteurs modulaires 15 caoutchouc, batteries 2 plastique), passe-alu.json (coke
+// 0,4 par alclad) ; demandes ramenees aux besoins de cette passe. Chaque site envoie a chaque consommateur (t), au cout
+// des autres passes : TRAIN x km de train + BELT x m de convoyeur (gares.js trajet). --sans-consommateurs : sans.
+const TRAIN = arg('train', 0.05), BELT = arg('belt', 0.5);
+const CONSO = [];
+if (!process.argv.includes('--sans-consommateurs')) {
+  const lit = (f) => (fs.existsSync(S + f) ? JSON.parse(fs.readFileSync(S + f, 'utf8')) : null);
+  const ajC = (p, e, q) => { if (!(q > 0.5)) return; const c = CONSO.find((x) => x.p === p && Math.hypot(x.x - e.x, x.y - e.y) < 100); if (c) c.q += q; else CONSO.push({ p, x: e.x, y: e.y, q }); };
+  const d4 = lit('passe4.json'); if (d4) for (const e of d4.modules) { if (e.produit === 'oscillateurs') ajC('cao', e, e.prod * 7); if (e.produit === 'ordinateurs') ajC('cao', e, e.prod * 6); }
+  for (let k = 1; k <= 7; k++) { const d = lit('passe5-' + k + '.json'); if (d) for (const e of d.modules) { if (e.id === 'vfw') ajC('cao', e, e.prod * 4); if (e.id === 'men') ajC('cao', e, e.prod * 15); if (e.id === 'bat') ajC('pla', e, e.prod * 2); } }
+  const da = lit('passe-alu.json'); if (da) for (const g of da.poles) ajC('coke', g, 0.4 * g.alclad);
+  for (const p of ['cao', 'pla', 'coke']) { const tot = CONSO.filter((c) => c.p === p).reduce((a, c) => a + c.q, 0); if (tot > 0) for (const c of CONSO) if (c.p === p) c.q *= BESOIN[p] / tot; }
+  console.log('consommateurs de l\'essai precedent :', ['cao', 'pla', 'coke'].map((p) => p + ' ' + CONSO.filter((c) => c.p === p).length).join(', '));
+}
+const GT = require(S + 'gares.js').trajet;
+const SORT = { cao: 'ca_', pla: 'pl_', coke: 'pc_' };
+const TV = [];
+CONSO.forEach((c, k) => grp.forEach((g, s) => { const tr = GT(S, g, c); TV.push({ v: 't_' + c.p + '_' + s + '_' + k, p: c.p, s, k, cout: TRAIN * tr.dt + BELT * tr.db, m: Math.hypot(g.x - c.x, g.y - c.y) / 100 }); }));
+if (TV.length) {
+  L[1] += TV.map((t) => T(t.cout, t.v)).join('') + CONSO.map((c, k) => T(1e6, 'mt_' + k)).join('');
+  for (const p of Object.keys(SORT)) grp.forEach((g, s) => { const ts = TV.filter((t) => t.p === p && t.s === s); if (ts.length) L.push(' env_' + p + '_' + s + ':' + ts.map((t) => T(1, t.v)).join('') + T(-1, SORT[p] + s) + ' <= 0'); });
+  CONSO.forEach((c, k) => L.push(' rec_' + k + ':' + TV.filter((t) => t.k === k).map((t) => T(1, t.v)).join('') + ' + 1 mt_' + k + ' >= ' + c.q.toFixed(3)));
+}
 L.push('Bounds', ...grp.flatMap((g, s) => [' 0 <= o_' + s + ' <= 1', ...Object.keys(MOD).map((m) => ' 0 <= ' + m + '_' + s + ' <= 100')]));
 L.push('General', ...grp.flatMap((g, s) => ['o_' + s, ...Object.keys(MOD).map((m) => m + '_' + s)].map((v) => ' ' + v)), 'End');
 fs.writeFileSync(S + 'passe-petrole.lp', L.join('\n'));
@@ -78,6 +108,8 @@ const run = spawnSync('python', ['-I', S + 'resoudre_lp.py', S + 'passe-petrole.
 if (run.status !== 0) { console.error(run.stderr); process.exit(1); }
 const sol = JSON.parse(fs.readFileSync(S + 'passe-petrole-sol.json', 'utf8')); const val = (v) => sol.columns[v] || 0;
 console.log('statut', sol.status, '| manque caoutchouc', Math.round(val('m_cao')), '| manque plastique', Math.round(val('m_pla')), '| manque coke', Math.round(val('m_coke')));
+// distance moyenne d'envoi vers les consommateurs (ponderee par les debits)
+if (TV.length) console.log('envois vers les consommateurs de l\'essai precedent :', Object.keys(SORT).map((p) => { const ts = TV.filter((t) => t.p === p); const q = ts.reduce((a, t) => a + val(t.v), 0); return p + ' ' + Math.round(q) + ' /min a ' + (q ? Math.round(ts.reduce((a, t) => a + val(t.v) * t.m, 0) / q) : 0) + ' m en moyenne'; }).join(' | '), '| non servis', Math.round(CONSO.reduce((a, c, k) => a + val('mt_' + k), 0)));
 const out = [];
 grp.forEach((g, s) => {
   if (val('o_' + s) < 0.5 && !(g.fixe && val('ca_' + s) > 0.5)) return;

@@ -16,7 +16,9 @@ $etapes = @(
   @('appro-haut', 'node', @('appro-haut.js')), @('bilan-haut', 'python', @('bilan-haut.py')), @('poles-passe4', 'node', @('passe4.js')),
   @('inventaire-haut', 'node', @('inventaire-haut.js'))
 )
-for ($k = 1; $k -le 7; $k++) { $etapes += , @("passe5-$k", 'node', @('passe-haut.js', '--niveau', "$k", '--temps', '600')) }
+# niveau 1 a 20 min, sans arret sur ralentissement (20/11/2026 : bloque a 98,4 % d'ecart a 10 min, ses manques vidaient les
+# niveaux 3 a 7 ; avant : 24,4 % a 10 min)
+for ($k = 1; $k -le 7; $k++) { $etapes += , @("passe5-$k", 'node', @('passe-haut.js', '--niveau', "$k", '--temps', $(if ($k -eq 1) { '1200' } else { '600' }))) }
 $debut = 0
 if ($Depuis) {
   if ($Depuis -match '^\d+$') { $debut = [int]$Depuis - 1 } else { $debut = -1; for ($j = 0; $j -lt $etapes.Count; $j++) { if ($etapes[$j][0] -eq $Depuis) { $debut = $j } } }
@@ -43,8 +45,10 @@ for ($i = $debut; $i -lt $etapes.Count; $i++) {
   New-Item -ItemType Directory -Force "etat-haut\$i" | Out-Null
   Copy-Item gares-plan.json "etat-haut\$i\gares-plan.json"
   if ($n -eq 'poles-passe4') { $env:PLAN_POLES = '1' }
+  if ($n -eq 'passe5-1') { Remove-Item Env:STAGNATION -ErrorAction SilentlyContinue }
   & $e[1] @a *> "chaine-$n.log"
   $code = $LASTEXITCODE
+  $env:STAGNATION = '480'
   Remove-Item Env:PLAN_POLES -ErrorAction SilentlyContinue
   "$n : code $code en $([math]::Round(((Get-Date) - $t0).TotalSeconds)) s" | Add-Content haut.log
   if ($code -ne 0) { 'ARRET' | Add-Content haut.log; exit 1 }
