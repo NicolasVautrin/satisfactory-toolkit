@@ -19,6 +19,17 @@ import os
 h.setOptionValue('log_file', sortie + ('.rejeu.log' if os.environ.get('REUTILISER_SOL') == '1' and os.path.exists(sortie) else '.log'))
 h.setOptionValue('time_limit', temps)
 h.setOptionValue('mip_rel_gap', ecart)
+# options de HiGHS au choix (variable d'environnement OPTIONS_HIGHS : cle=valeur;cle=valeur, ex. solver=ipm) : sur le grand
+# programme lineaire de une-passe-lp.js (250 000 colonnes), le simplexe dual met plus de 15 min
+for _opt in filter(None, os.environ.get('OPTIONS_HIGHS', '').split(';')):
+    _k, _v = _opt.split('=', 1)
+    for _conv in (int, float, str):
+        try:
+            _val = _conv(_v)
+        except ValueError:
+            continue
+        if str(h.setOptionValue(_k.strip(), _val)).endswith('kOk'):
+            break
 h.readModel(modele)
 import hashlib, os, time
 with open(modele, 'rb') as f:
