@@ -3,7 +3,7 @@
 # ecrit en MPS, resolu par CP-SAT (OR-Tools model_builder). Journal de recherche dans <sortie>.log ; solution ecrite
 # { status, objective, gap, columns } (meme format que resoudre_lp.py : utilisable comme DEPART de HiGHS) ; gares et lignes
 # deduites des couts des lignes x_t (GARE x arrets + KM x km, GARE = 3 M).
-#   python cpsat_tournees.py <tournees.lp> <sortie.json> <temps_s> [fils]     (sans -I : dateutil dans le site utilisateur)
+#   python cpsat_tournees.py <tournees.lp> <sortie.json> <temps_s> [fils] [depart.json]     (sans -I : dateutil dans le site utilisateur)
 import sys, time, json, re
 import highspy
 from ortools.linear_solver.python import model_builder as mb
@@ -17,10 +17,17 @@ lpm = h.getLp(); noms = list(lpm.col_names_); couts = list(lpm.col_cost_)
 print('modele :', h.getNumCol(), 'variables,', h.getNumRow(), 'contraintes', flush=True)
 m = mb.Model()
 if not m.import_from_mps_file(mps): print('import MPS impossible'); sys.exit(1)
+# depart (22/11/2026) : solution de depart { colonnes } en indication (hint), completee par 0, reparee par CP-SAT si elle
+# ne respecte plus le modele
+depart = json.load(open(sys.argv[5])) if len(sys.argv) > 5 else None
+if depart:
+    for i in range(m.num_variables):
+        v = m.var_from_index(i); m.add_hint(v, depart.get(v.name, 0))
+    print('depart :', len(depart), 'colonnes non nulles', flush=True)
 s = mb.Solver('sat')
 s.set_time_limit_in_seconds(temps)
 s.enable_output(True)
-s.set_solver_specific_parameters('num_workers:%d,log_search_progress:true,mip_max_bound:20000' % fils)
+s.set_solver_specific_parameters('num_workers:%d,log_search_progress:true,mip_max_bound:20000' % fils + (',repair_hint:true' if depart else ''))
 t0 = time.time()
 st = s.solve(m)
 ok = st in (mb.SolveStatus.OPTIMAL, mb.SolveStatus.FEASIBLE)

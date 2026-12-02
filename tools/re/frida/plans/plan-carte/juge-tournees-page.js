@@ -8,6 +8,8 @@
 // Rangs des wagons : un wagon garde sa position dans le train (donc son quai a chaque gare) ; deux wagons d'un meme rang ne se
 // touchent pas (aucun arret commun) ; un rang de fluide ne porte qu'un fluide sur toute la tournee, et jamais de solides
 // (utilisateur, 21/11/2026 : « meme un wagon fluid ne peut transporter qu'un seul type de fluid sur une tournee »).
+// Ordre des rangs (utilisateur, 22/11/2026 : « cherche l'ordre des wagons ») : le moins possible de trieurs sur des quais
+// voisins d'une meme gare (ordre-wagons.js, recherche exacte) ; ceux qui restent sont signales.
 //   node juge-tournees-page.js <nom> [--R <nom>]      -> plans/cache/carte/tournees-<nom>.html
 'use strict';
 const fs = require('fs');
@@ -33,8 +35,8 @@ const objets = (x) => x.objets || [{ item: x.item, q: x.q || 0 }];
 const COLS = ['#ff5c5c', '#ffb84d', '#e6cf2e', '#5fd14f', '#2fc7a6', '#3aa8ff', '#8f9bff', '#c77dff', '#ff6fd6', '#9aa4b1', '#9bd62e', '#ff9e7d', '#44c9d9', '#d9a066', '#b98cff', '#6fcf8f'];
 const lignes = TD.lignes.slice().sort((a, b) => b.cyc.length - a.cyc.length || b.tpm - a.tpm);
 
-// --- wagons d'une ligne dans l'ordre de la tournee : par arret de chargement, puis par distance (en arrets) au dechargement
-const ordre = (l) => { const k = l.cyc.length, pos = (h) => l.cyc.indexOf(h); return l.w.slice().sort((a, b) => pos(a.o) - pos(b.o) || ((pos(a.d) - pos(a.o) + k) % k) - ((pos(b.d) - pos(b.o) + k) % k)); };
+// --- wagons d'une ligne dans l'ordre de la tournee et rangs : ordre-wagons.js (moins de trieurs sur des quais voisins)
+const { ordre, unites, rangs } = require('./ordre-wagons');
 const contenu = (x) => {
   const qw = Math.round((x.q || 0) / (x.w || 1));
   if (x.objets) return 'partagé ' + fr(qw) + ' /min : ' + x.objets.map((o) => o.item + ' ' + fr(o.q)).join(', ');
@@ -44,34 +46,11 @@ const wagon = (x) => '<span class="trajet">' + nm(x.o) + ' → ' + nm(x.d) + '</
   + (x.objets ? '<b>wagon partagé</b> <span class="debit">' + fr(x.q) + ' /min</span> : ' + x.objets.map((o) => esc(o.item) + ' ' + fr(o.q)).join(', ') : (fluide(x) ? '<b>fluide</b> ' : '') + esc(x.item) + ' <span class="debit">' + fr(x.q) + (fluide(x) ? ' m³/min' : ' /min') + '</span>')
   + (x.w > 1 ? ' (' + x.w + ' wagons)' : '');
 
-// --- rangs : recherche exhaustive (peu de wagons par ligne), rangs en plus signales si elle echoue
+// --- rangs : 4 par train, rangs en plus signales s'il en faut plus
 const calcRangs = (l) => {
   const k = l.cyc.length, pos = (h) => l.cyc.indexOf(h), Rg = 4 * (l.x || 1);
-  const units = ordre(l).flatMap((x) => Array.from({ length: x.w || 1 }, () => x)).map((x) => { const occ = []; for (let t = pos(x.o); ; t = (t + 1) % k) { occ.push(t); if (t === pos(x.d)) break; } return { x, occ, sorte: fluide(x) ? 'f' + x.item : 's' }; });
-  const tri = units.map((u, i) => i).sort((a, b) => units[b].occ.length - units[a].occ.length || a - b);
-  const rang = new Array(units.length).fill(-1);
-  const libre = (r, u, pris, srt) => !u.occ.some((t) => pris[r].has(t)) && (srt[r] == null || srt[r] === u.sorte);
-  const place = (r, u, pris, srt, cnt) => { for (const t of u.occ) pris[r].add(t); srt[r] = u.sorte; cnt[r]++; };
-  let nR = Rg; let pris = Array.from({ length: Rg }, () => new Set()), srt = new Array(Rg).fill(null), cnt = new Array(Rg).fill(0);
-  let essais = 0;
-  const essaie = (n) => {
-    if (n === tri.length) return true;
-    if (++essais > 200000) return false;
-    const i = tri[n], u = units[i];
-    for (let r = 0; r < Rg; r++) {
-      if (!libre(r, u, pris, srt)) continue;
-      place(r, u, pris, srt, cnt); rang[i] = r;
-      if (essaie(n + 1)) return true;
-      for (const t of u.occ) pris[r].delete(t); cnt[r]--; if (!cnt[r]) srt[r] = null; rang[i] = -1;
-    }
-    return false;
-  };
-  if (!essaie(0)) {
-    pris = []; srt = []; cnt = [];
-    for (const i of tri) { const u = units[i]; let r = 0; while (r < pris.length && !libre(r, u, pris, srt)) r++; if (r === pris.length) { pris.push(new Set()); srt.push(null); cnt.push(0); } place(r, u, pris, srt, cnt); rang[i] = r; }
-    nR = Math.max(Rg, pris.length);
-  }
-  return { k, pos, R: Rg, nR, units, rang };
+  const units = unites(l, fluide), { rang, nR, voisins } = rangs(units, Rg);
+  return { k, pos, R: Rg, nR, units, rang, voisins };
 };
 const roleQuai = (A, s, r) => {
   const i = A.units.findIndex((u, j) => A.rang[j] === r && u.occ.includes(s));
@@ -83,15 +62,16 @@ const roleQuai = (A, s, r) => {
 };
 const lignesDuPole = new Map(); lignes.forEach((l, n) => l.cyc.forEach((h) => { if (!lignesDuPole.has(h)) lignesDuPole.set(h, []); lignesDuPole.get(h).push('L' + (n + 1)); }));
 const RANGS = lignes.map(calcRangs);
-const alertes = [];
+const alertes = [], voisinsT = [];
 const enteteQuais = (l, A) => '<tr><th>Gare</th>' + Array.from({ length: A.nR }, (_, r) => '<th>' + (r >= A.R ? '⚠ ' : '') + (l.x > 1 ? 'Ex. ' + (Math.floor(r / 4) + 1) + ' · quai ' + (r % 4 + 1) : 'Quai ' + (r + 1)) + (A.units.some((u, j) => A.rang[j] === r && u.sorte !== 's') ? ' <span class="fl">fluide</span>' : '') + '</th>').join('') + '</tr>';
 const agencement = (l, n) => {
   const A = RANGS[n];
   if (A.nR > A.R) alertes.push('L' + (n + 1) + ' : ' + (A.nR - A.R) + ' quai(s) de plus que 4 par gare');
+  if (A.voisins) voisinsT.push('L' + (n + 1) + ' : ' + A.voisins);
   const autres = (h) => (lignesDuPole.get(h) || []).filter((x) => x !== 'L' + (n + 1));
   const corps = l.cyc.map((h, s) => '<tr><td data-l="Gare" class="gare">' + nm(h) + ' · gare de L' + (n + 1) + (autres(h).length ? '<span class="autres">même pôle : ' + autres(h).map((x) => 'gare de ' + x).join(', ') + '</span>' : '') + '</td>'
     + Array.from({ length: A.nR }, (_, r) => { const q = roleQuai(A, s, r); return '<td data-l="Quai ' + (r + 1) + '" class="' + q.c + '">' + esc(q.t) + '</td>'; }).join('') + '</tr>').join('');
-  return '<details><summary>Agencement des quais des ' + (l.x || 1) * A.k + ' gares de L' + (n + 1) + (A.nR > A.R ? ' — ⚠ ' + (A.nR - A.R) + ' quai(s) de plus que 4 par gare' : '') + '</summary><table class="quais"><thead>' + enteteQuais(l, A) + '</thead><tbody>' + corps + '</tbody></table></details>';
+  return '<details><summary>Agencement des quais des ' + (l.x || 1) * A.k + ' gares de L' + (n + 1) + (A.nR > A.R ? ' — ⚠ ' + (A.nR - A.R) + ' quai(s) de plus que 4 par gare' : '') + (A.voisins ? ' — ' + A.voisins + ' paire(s) de trieurs sur des quais voisins (interdit : 2 trieurs ne tiennent pas sur 2 quais voisins)' : '') + '</summary><table class="quais"><thead>' + enteteQuais(l, A) + '</thead><tbody>' + corps + '</tbody></table></details>';
 };
 const rows = lignes.map((l, n) => '<tr><td class="ligne" style="color:' + COLS[n % COLS.length] + '">L' + (n + 1) + (l.x > 1 ? ' ×' + l.x : '') + '</td><td data-l="Arrêts">' + l.cyc.map(nm).join(' → ') + ' → retour</td><td data-l="Wagons">' + ordre(l).map(wagon).join('<br>') + '</td><td class="n" data-l="Gares">' + (l.x || 1) * l.cyc.length + '</td><td class="n" data-l="Trains/min">' + fr(l.tpm, 2) + '</td><td class="n" data-l="km">' + fr(l.km, 1) + '</td></tr><tr class="agencement"><td colspan="6">' + agencement(l, n) + '</td></tr>').join('');
 
@@ -176,5 +156,5 @@ ${alertes.length ? '<p class="alerte">⚠ ' + alertes.join(' ; ') + '</p>' : ''}
 ${actifs.map(fiche).join('')}
 </main></body></html>`;
 fs.writeFileSync(OUT + 'tournees-' + NOM + '.html', html);
-console.log('tournees', nLig, '| gares', nGares, '| wagons', nWag, '| poles', actifs.length, '| quais en plus de 4 :', alertes.length ? alertes.join(' ; ') : 'aucun');
+console.log('tournees', nLig, '| gares', nGares, '| wagons', nWag, '| poles', actifs.length, '| quais en plus de 4 :', alertes.length ? alertes.join(' ; ') : 'aucun', '| trieurs voisins :', voisinsT.length ? voisinsT.join(' ; ') : 'aucun');
 console.log('page : http://127.0.0.1:8770/tournees-' + NOM + '.html');

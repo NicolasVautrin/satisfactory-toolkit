@@ -25,7 +25,7 @@ const maxX = Math.max(...meta.map((m) => m.worldMaxX)), maxY = Math.max(...meta.
 const W = Math.round((maxX - minX) / TILE) * TPX, H = Math.round((maxY - minY) / TILE) * TPX;
 const SC = TILE / TPX, X0 = minX - OFF, Y0 = minY - OFF;
 const px = (x) => (x - X0) / SC, py = (y) => (y - Y0) / SC;
-const COL = { Iron: '#c9643b', Copper: '#e8a33d', Stone: '#b9b4a6', Coal: '#3b3b3b', Oil: '#7b3fa0', Gold: '#e6d34a', RawQuartz: '#e86fb8', Bauxite: '#b5462f', Sulfur: '#d6e83c', SAM: '#8a5cf0', Uranium: '#3ce86a', Water: '#3aa0ff', NitrogenGas: '#9fe0ff', Geyser: '#ff7a3c' };
+const COL = { Iron: '#c9643b', Copper: '#e8a33d', Stone: '#b9b4a6', Coal: '#3b3b3b', Oil: '#7b3fa0', Gold: '#e6d34a', RawQuartz: '#e86fb8', Bauxite: '#ff2020', Sulfur: '#d6e83c', SAM: '#8a5cf0', Uranium: '#3ce86a', Water: '#3aa0ff', NitrogenGas: '#9fe0ff', Geyser: '#ff7a3c' };
 // geysers (19/11/2026, « puits undefined ») : rangs avec les puits dans mapObjects.json, sans type de ressource
 const NOMS = { Geyser: 'geyser (geothermie)', Iron: 'fer', Copper: 'cuivre', Stone: 'calcaire', Coal: 'charbon', Oil: 'petrole', Gold: 'caterium', RawQuartz: 'quartz', Bauxite: 'bauxite', Sulfur: 'soufre', SAM: 'SAM', Uranium: 'uranium', Water: 'eau', NitrogenGas: 'azote' };
 

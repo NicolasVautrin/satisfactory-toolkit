@@ -33,6 +33,26 @@ const PENTES = arg('pentes', 300), CPSAT = arg('cpsat', 300), NOM = arg('nom', '
 // ajustements des prix en parallele, chacun avec un autre calage du maillage des emplacements (processus enfants
 // juge-<nom>-c<k>, sans CP-SAT), garde le meilleur et poursuit avec lui (--etat : reprise de l'etat de la partie lineaire).
 const CALAGES = arg('calages', 6), ETAT = arg('etat', ''), ENFANT = arg('enfant', 0), CALAGE = arg('calage', 0), REPRISE = arg('reprise', 0);
+// --croisement 0 (utilisateur, 23/11/2026 : « tu peux regarder si sur des sites la meme ressource est a la fois load/unload »,
+// puis « fais comme si on avait rien construit, il faut voir ce que ca donnerait ») : une zone de gare ne charge et ne
+// decharge jamais le meme objet. Sur up-ns1c, 89 (zone, objet) le faisaient (2 751 /min, 11 % du flux en train) : un wagon
+// coute autant que 1 000 objets/min sur 10 km, faire faire un detour a un objet dans un wagon qui roule deja ne coutait
+// presque rien. Ajustement des prix ordinaire jusqu'a sa patience, puis roles de toutes les zones fixes et l'ajustement
+// reprend (voir PAIRES). Seule une solution sans croisement est retenue. CP-SAT : contrainte (juge_cpsat.py,
+// sansCroisement), les roles y sont libres. Defaut 1 : croisements permis, comme avant.
+const CROISEMENT = arg('croisement', 1);
+// --retire <note> (utilisateur, 23/11/2026 : « un site qui decharge et charge le meme objet peut etre justifie si ca fait
+// baisser le nombre de gares ou de tournees », puis « go ») : part de la note <note> et retire ses croisements un par un, en
+// ne gardant un retrait que s'il n'ajoute ni wagon ni gare. Mesure du meme jour : les interdire tous (--croisement 0) coute
+// 131 gares et 40 tournees au lieu de 105 et 29. Memes arguments de plan que la note de reference (son etat
+// juge-<note>-etat.json donne le calage, donc les memes zones). Les wagons de la reference sont un plafond par lien (zone
+// -> zone, solides ou un fluide) : aucun lien nouveau, aucun wagon de plus, donc aucune gare de plus ; les charges des
+// modules restent celles de la reference (a 1e-4 pres). Les (zone, objet) qui ne croisaient pas gardent leur sens. Chaque
+// croisement de la reference, du plus petit au plus gros, est essaye en envoi seul puis en reception seule : le retrait
+// est garde si tous les intrants restent servis (le moins cher des deux sens), sinon le croisement reste (il evite un
+// wagon ou une liaison). Passes repetees tant qu'un retrait passe. Pas de CP-SAT : rien d'entier ne reste a choisir.
+//   node juge.js --nom up-ns1c-cj --retire up-ns1c <arguments de plan de up-ns1c>
+const RETIRE = arg('retire', '');
 
 function principal() {
 const D = JSON.parse(fs.readFileSync(S + arg('donnees', 'une-passe.json'), 'utf8')); // --donnees une-passe-ns.json : nucleaire separe
@@ -138,7 +158,7 @@ if (nExtras) console.log('modules supplementaires a charge partielle :', nExtras
 // glouton des zones (essai du 21/11/2026 : noter le plan avec plusieurs calages et garder le meilleur)
 // etat de la partie lineaire : repris du meilleur calage (--etat) ou, en --reprise, de la notation precedente de ce nom
 const FE = S + 'juge-' + NOM + '-etat.json';
-const etatRepris = ETAT ? S + ETAT : (REPRISE && fs.existsSync(FE) ? FE : '');
+const etatRepris = RETIRE ? S + 'juge-' + RETIRE + '-etat.json' : ETAT ? S + ETAT : (REPRISE && fs.existsSync(FE) ? FE : '');
 const E0 = etatRepris ? JSON.parse(fs.readFileSync(etatRepris, 'utf8')) : null;
 const ORI = E0 ? E0.origine : String(arg('origine', '0,0')).split(',').map(Number);
 const mailles = new Map();
@@ -185,6 +205,46 @@ const BL = [], CH = [], DE = [];
 for (const d of dem) for (const s of srcI[d.i] || []) { if (s.ex != null && s.ex === d.ex) continue; const m = dist(s, d); if (m <= lim(d.i)) BL.push({ v: 'b_' + s.k + '_' + d.k, s, d, m }); }
 for (const s of src) if (!SANS.has(s.i) && demTot[s.i] > 0) for (const z of zones) { const m = dist(s, z); if (m <= RAYON) CH.push({ v: 'l_' + s.k + '_' + z.z, s, z, m }); }
 for (const d of dem) if (!SANS.has(d.i)) for (const z of zones) { const m = dist(z, d); if (m <= RAYON) DE.push({ v: 'u_' + z.z + '_' + d.k, d, z, m }); }
+// --- intrants figes (utilisateur, 22/11/2026 : « go pour figer et relancer up-ns1c, tu ne figes que les intrants des 2 tours
+// que l'on vient de faire ») : --fige <note de reference> --fige-zone x0,y0,x1,y1 [--fige-zone ...] [--fige-quoi <module>] :
+// les intrants des modules <module> (carburant pour fusees par defaut) des zones recoivent exactement les convoyeurs directs
+// de la note de reference (memes sources, memes debits) et rien d'autre ; leurs modules gardent la charge de reference. Un
+// intrant sans flux dans la reference (nouvel intrant, ex. le fer de l'acide) reste libre. Les modules sont reconnus a leur
+// position apres etalement (les deux notes doivent etaler de meme : memes modules, memes nombres de machines).
+const FIGE = arg('fige', ''), FIGE_QUOI = arg('fige-quoi', 'carburant pour fusees');
+const FIGE_Z = []; process.argv.forEach((a, i) => { if (a === '--fige-zone') FIGE_Z.push(process.argv[i + 1].split(',').map(Number)); });
+const figes = new Map(), chargesFigees = new Map(); // d.k -> [{ v, q }] ; ex -> charge
+if (FIGE) {
+  const R = JSON.parse(fs.readFileSync(S + 'juge-' + FIGE + '-carte.json', 'utf8'));
+  const dansZ = (p) => FIGE_Z.some(([x0, y0, x1, y1]) => p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1);
+  const pres = (a, b) => Math.abs(a.x - b.x) <= 100 && Math.abs(a.y - b.y) <= 100;
+  const un = (L, f, quoi) => { const r = L.filter(f); if (r.length !== 1) throw new Error('fige : ' + r.length + ' correspondances pour ' + quoi); return r[0]; };
+  for (const dc of R.dechargements || []) { const m = R.intrants[dc.d]; if (m && m.quoi === FIGE_QUOI && dansZ(m)) throw new Error('fige : intrant ' + m.i + ' arrive par train dans ' + FIGE + ' (non gere)'); }
+  for (const dr of R.directs) {
+    const m = R.intrants[dr.d];
+    if (m.quoi !== FIGE_QUOI || !dansZ(m)) continue;
+    const d = un(dem, (q) => q.quoi === m.quoi && q.i === m.i && pres(q, m), m.quoi + ' ' + m.i + ' en ' + Math.round(m.x) + ',' + Math.round(m.y));
+    const rs = R.sources[dr.s];
+    const s = un(src, (q) => q.i === rs.i && q.quoi === rs.quoi && pres(q, rs), rs.quoi + ' ' + rs.i + ' en ' + Math.round(rs.x) + ',' + Math.round(rs.y));
+    let b = BL.find((x) => x.s.k === s.k && x.d.k === d.k);
+    if (!b) { b = { v: 'b_' + s.k + '_' + d.k, s, d, m: dist(s, d) }; BL.push(b); }
+    if (!figes.has(d.k)) figes.set(d.k, []);
+    figes.get(d.k).push({ v: b.v, q: dr.q });
+    chargesFigees.set(d.ex, null);
+  }
+  // charge de chaque module : celle que servent exactement ses intrants figes (la charge de la carte est arrondie au centieme ;
+  // trop haute, elle creerait un manque)
+  for (const ex of chargesFigees.keys()) {
+    let c = 1;
+    for (const [dk, fl] of figes) { const d = dem[dk]; if (d.ex === ex) c = Math.min(c, fl.reduce((a, f) => a + f.q, 0) / d.q); }
+    chargesFigees.set(ex, c * (1 - 1e-6));
+  }
+  // les intrants figes ne recoivent que leurs liens de reference
+  const garde = new Set([...figes.values()].flat().map((f) => f.v));
+  for (let i = BL.length - 1; i >= 0; i--) if (figes.has(BL[i].d.k) && !garde.has(BL[i].v)) BL.splice(i, 1);
+  for (let i = DE.length - 1; i >= 0; i--) if (figes.has(DE[i].d.k)) DE.splice(i, 1);
+  console.log('intrants figes sur ' + FIGE + ' :', figes.size, 'intrants de', chargesFigees.size, 'modules (' + FIGE_QUOI + '),', [...figes.values()].flat().length, 'convoyeurs directs');
+}
 const zL = {}, zU = {}; // objet -> zones de chargement / dechargement possibles
 for (const c of CH) (zL[c.s.i] = zL[c.s.i] || new Set()).add(c.z.z);
 for (const c of DE) (zU[c.d.i] = zU[c.d.i] || new Set()).add(c.z.z);
@@ -217,7 +277,23 @@ function ecrire(rho) {
   for (const o of OD) { (yo[o.a + '|' + o.i] = yo[o.a + '|' + o.i] || []).push(o.v); (yi[o.b + '|' + o.i] = yi[o.b + '|' + o.i] || []).push(o.v); }
   for (const k of new Set([...Object.keys(ch), ...Object.keys(yo)])) L.push(' zl_' + k.replace('|', '_') + ':' + (ch[k] || []).map((v) => T(1, v)).join('') + (yo[k] || []).map((v) => T(-1, v)).join('') + ' = 0');
   for (const k of new Set([...Object.keys(de), ...Object.keys(yi)])) L.push(' zu_' + k.replace('|', '_') + ':' + (de[k] || []).map((v) => T(1, v)).join('') + (yi[k] || []).map((v) => T(-1, v)).join('') + ' = 0');
-  if (CHARGE) { L.push('Bounds'); const vus = new Set(); for (const x of [...src, ...dem]) if (x.ex != null && !vus.has(x.ex)) { vus.add(x.ex); L.push(' x_' + x.ex + ' <= 1'); } }
+  // roles des zones (--croisement 0, voir PAIRES)
+  for (const p of PAIRES) {
+    L.push(' ro_' + p.v.slice(2) + ':' + p.sort.map((v) => T(1, v)).join('') + T(-p.mo, p.v) + ' <= 0');
+    L.push(' ri_' + p.v.slice(2) + ':' + p.entre.map((v) => T(1, v)).join('') + T(p.mi, p.v) + ' <= ' + p.mi.toFixed(6));
+  }
+  // --retire : wagons de la reference en plafond par lien (debits ramenes au plus gros plafond de quai, marge 1e-6 : le
+  // decompte des wagons arrondit au-dessus a 1e-6 pres)
+  if (RETIRE) {
+    const parLien = {}; for (const o of OD) (parLien[pk(o)] = parLien[pk(o)] || []).push(o);
+    for (const [k, os] of Object.entries(parLien)) L.push(' wag_' + k + ':' + os.map((o) => T(QMAX / QCAP[o.i], o.v)).join('') + ' <= ' + (WREF[k] * QMAX * (1 - 1e-6)).toFixed(6));
+  }
+  if (CHARGE || figes.size || PAIRES.length) L.push('Bounds');
+  // --retire : charge de chaque module = celle de la reference, a 1e-4 pres (marge sur les quantites ecrites a 6 decimales)
+  const chargeRef = (ex) => { const c = E0.meilleur.cols['x_' + ex] || 0; return ' ' + Math.max(0, c - 1e-4).toFixed(6) + ' <= x_' + ex + ' <= ' + Math.min(1, c + 1e-4).toFixed(6); };
+  if (CHARGE) { const vus = new Set(); for (const x of [...src, ...dem]) if (x.ex != null && !vus.has(x.ex)) { vus.add(x.ex); L.push(chargesFigees.has(x.ex) ? ' x_' + x.ex + ' = ' + chargesFigees.get(x.ex).toFixed(6) : RETIRE ? chargeRef(x.ex) : ' x_' + x.ex + ' <= 1'); } }
+  for (const p of PAIRES) L.push(' ' + p.v + ' <= 1');
+  for (const fs_ of figes.values()) for (const f of fs_) L.push(' ' + f.v + ' = ' + f.q.toFixed(6));   // convoyeurs directs figes
   L.push('End');
   const f = S + 'juge-' + NOM + '.lp';
   fs.writeFileSync(f, L.join('\n'));
@@ -231,8 +307,33 @@ function ouvrirLp(f) {
   require('readline').createInterface({ input: p.stdout }).on('line', (l) => { if (l[0] === '{' && attente.length) attente.shift()(JSON.parse(l.replace(/\b-?Infinity\b|\bNaN\b/g, 'null'))); });
   p.on('exit', (code) => { if (attente.length) { console.error('juge_pentes.py arrete (code ' + code + ')'); process.exit(1); } });
   const reponse = () => new Promise((ok) => attente.push(ok)).then((r) => { if (r.status !== 'Optimal') { console.error('programme lineaire :', r.status); process.exit(1); } return r; });
-  return { premiere: reponse(), demande: (couts) => { const r = reponse(); p.stdin.write(JSON.stringify({ couts }) + '\n'); return r; }, fin: () => p.stdin.end() };
+  return { premiere: reponse(), demande: (couts, bornes) => { const r = reponse(); p.stdin.write(JSON.stringify({ couts, bornes: bornes || {} }) + '\n'); return r; }, fin: () => p.stdin.end() };
 }
+// --- croisements (--croisement 0, voir l'en-tete) : (zone, objet) qui recoivent ET envoient l'objet par train
+function croisements(cols) {
+  const IN = {}, OUT = {};
+  for (const o of OD) { const y = cols[o.v] || 0; if (y <= 1e-6) continue; OUT[o.a + '|' + o.i] = (OUT[o.a + '|' + o.i] || 0) + y; IN[o.b + '|' + o.i] = (IN[o.b + '|' + o.i] || 0) + y; }
+  return Object.keys(OUT).filter((k) => IN[k]).map((k) => { const [z, i] = k.split('|'); return { z: +z, i, entre: IN[k], sort: OUT[k] }; });
+}
+// roles (--croisement 0) : une variable r_<zone>_<objet> par zone qui peut a la fois charger et decharger l'objet (1 =
+// chargement seul, 0 = dechargement seul) ; depart vers les autres zones <= offre a portee x r, arrivee <= demande a portee
+// x (1 - r). r continus pendant l'ajustement des prix ordinaire ; a sa patience, TOUS les roles sont fixes d'un coup sur la
+// solution du tour (sens le plus gros), avec reparation si un intrant manque, et l'ajustement reprend jusqu'a sa patience.
+// Essais du 23/11/2026 : roles fixes un a un a chaque croisement -> les croisements se deplacaient de zone en zone (301 roles
+// en 40 tours) et des intrants restaient sans zone (30 objets/min) ; roles en entiers par HiGHS (MIP, 965 roles, 90 s) ->
+// solutions bien pires que la majorite (45 a 3 291 objets/min non servis), meme avec la majorite pour depart.
+const PAIRES = [];
+if (CROISEMENT === 0) {
+  const offZ = {}, demZ = {};
+  for (const c of CH) offZ[c.z.z + '|' + c.s.i] = (offZ[c.z.z + '|' + c.s.i] || 0) + c.s.q;
+  for (const c of DE) demZ[c.z.z + '|' + c.d.i] = (demZ[c.z.z + '|' + c.d.i] || 0) + c.d.q;
+  const sort = {}, entre = {};
+  for (const o of OD) { (sort[o.a + '|' + o.i] = sort[o.a + '|' + o.i] || []).push(o.v); (entre[o.b + '|' + o.i] = entre[o.b + '|' + o.i] || []).push(o.v); }
+  for (const k of Object.keys(sort)) if (entre[k]) { const [z, i] = k.split('|'); PAIRES.push({ v: 'r_' + z + '_' + i, z: +z, i, sort: sort[k], entre: entre[k], mo: offZ[k], mi: demZ[k] }); }
+  console.log('roles possibles (zone, objet qui peut charger et decharger) :', PAIRES.length);
+}
+let bornesAEnvoyer = {}, roles = {};
+const propre = (sol) => CROISEMENT !== 0 || !croisements(sol.cols).length;
 // wagons PARTAGES (regle tranchee le 21/11/2026 : « wagons partages » ; correction apres l'avis de l'agent Fable : le premier
 // juge comptait un wagon par objet) : par paire de zones, les SOLIDES partagent leurs wagons (somme des debits / plafond du
 // quai de chaque objet, au-dessus) ; un wagon de FLUIDE ne porte qu'un fluide (utilisateur, 21/11/2026 : « les wagons fluid
@@ -248,6 +349,17 @@ function arrondir(cols) {
   const tr = OD.reduce((a, o) => a + TRAIN * o.m * R(o.v), 0), nw = Object.values(w).reduce((a, x) => a + x, 0), ng = Object.values(g).reduce((a, x) => a + x, 0);
   const mq = dem.reduce((a, d) => a + R('m_' + d.k), 0);
   return { cols, U, w, g, quaisZ, cv, cvz, tr, nw, ng, mq, cout: cv + cvz + tr + nw * QUAI + ng * GARE + MANQUE * mq };
+}
+// --- --retire <note> (voir l'en-tete) : wagons de la reference par lien (plafonds), flux entre zones reduits a ses liens
+const WREF = {}, QMAX = Math.max(...Object.values(QCAP));
+let REF = null, retrait = null;
+if (RETIRE) {
+  if (!E0 || E0.zones !== zones.length || E0.liens !== OD.length) { console.error('retire : etat de ' + RETIRE + ' incompatible avec ce plan (memes arguments de plan que la note de reference ?)'); process.exit(1); }
+  REF = JSON.parse(fs.readFileSync(S + 'juge-' + RETIRE + '-carte.json', 'utf8'));
+  if (REF.zones.length !== zones.length || REF.zones.some((z, k) => Math.abs(z.x - zones[k].x) > 1 || Math.abs(z.y - zones[k].y) > 1) || REF.sources.length !== src.length || REF.intrants.length !== dem.length) { console.error('retire : la carte de ' + RETIRE + ' n a pas les memes zones, sources ou intrants'); process.exit(1); }
+  for (const w of REF.wagons) { const k = w.a + '_' + w.b + '_' + w.sorte; WREF[k] = (WREF[k] || 0) + w.n; }
+  let n = 0; for (const o of OD) if (WREF[pk(o)] > 0) OD[n++] = o; OD.length = n;
+  console.log('retrait des croisements de ' + RETIRE + ' :', Object.keys(WREF).length, 'liens,', Object.values(WREF).reduce((a, b) => a + b, 0), 'wagons (plafonds) | flux entre zones gardes', OD.length);
 }
 // relaxation (borne) : wagons et gares au prorata, soit le prix de pleine charge (une paire de quais + 2 quais de gare / plafond)
 // slope scaling corrige (agent Fable, 21/11/2026 : un flux jamais utilise gardait son prix de pleine charge et attirait le debit
@@ -275,12 +387,52 @@ async function lineaire() {
   const t0 = Date.now();
   const L = ouvrirLp(ecrire(rho));
   rel = await L.premiere;
-  borne = rel.objective;
+  borne = rel.objective; // --croisement 0 : roles continus, reste une borne inferieure de la regle
   meilleur = arrondir(rel.columns);
-  console.log('borne (relaxation : wagons et gares au prorata) :', M(borne), '| arrondi :', M(meilleur.cout));
-  // n'envoie que les couts qui ont change
+  if (!propre(meilleur)) meilleur = null;
+  console.log('borne (relaxation : wagons et gares au prorata) :', M(borne), '| arrondi :', meilleur ? M(meilleur.cout) : 'avec croisements');
+  // n'envoie que les couts qui ont change (et les bornes des roles)
   const envoye = {}; for (const o of OD) envoye[o.v] = TRAIN * o.m + rho[o.v];
-  const resoudre = async () => { const c = {}; for (const o of OD) { const v = TRAIN * o.m + rho[o.v]; if (v !== envoye[o.v]) { c[o.v] = v; envoye[o.v] = v; } } return arrondir((await L.demande(c)).columns); };
+  const changes = () => { const c = {}; for (const o of OD) { const v = TRAIN * o.m + rho[o.v]; if (v !== envoye[o.v]) { c[o.v] = v; envoye[o.v] = v; } } return c; };
+  const resoudre = async () => { const c = changes(), b = bornesAEnvoyer; bornesAEnvoyer = {}; return arrondir((await L.demande(c, b)).columns); };
+  // roles (--croisement 0) fixes sur la solution du tour, puis gardes pour les tours suivants
+  let rolesFixes = false;
+  const resoudreRoles = async () => {
+    const c = changes(), b = bornesAEnvoyer; bornesAEnvoyer = {};
+    for (const p of PAIRES) b[p.v] = [0, 1];
+    // depart : roles de la solution du tour (sens le plus gros ; zone inemployee pour l'objet : le plus gros de l'offre et de la
+    // demande a portee)
+    const depart = {}, somme = (vs) => vs.reduce((a, v) => a + (derniere.cols[v] || 0), 0), coupes = [];
+    for (const p of PAIRES) { const o = somme(p.sort), e = somme(p.entre); depart[p.v] = o > e + 1e-6 ? 1 : e > o + 1e-6 ? 0 : (p.mo >= p.mi ? 1 : 0); if (o > 1e-6 && e > 1e-6) coupes.push(p); }
+    roles = {};
+    for (const p of PAIRES) { const v = depart[p.v]; roles[p.z + '|' + p.i] = v ? 'L' : 'U'; b[p.v] = [v, v]; }
+    let r = await L.demande(c, b), sol = arrondir(r.columns);
+    const n1 = Object.values(roles).filter((x) => x === 'L').length, mq0 = sol.mq;
+    // reparation (essai du 23/11/2026 : cristaux temporels, offre 2 514 pour 2 510 demandes, une source isolee par des zones en
+    // dechargement seul = 52 objets/min non servis) : tant qu'un intrant manque, on essaie d'inverser chaque role de ses objets
+    // et chaque role coupe (zone qui croisait au moment du choix : le manque peut venir de plus haut dans la chaine, ex.
+    // fusees a 99 % faute de moteurs modulaires), et on garde l'inversion qui donne la meilleure note ; arret quand plus rien
+    // ne baisse le manque
+    const rv = (p) => (roles[p.z + '|' + p.i] === 'L' ? 1 : 0), inverses = [];
+    for (let it = 0; it < 10 && sol.mq > 1e-3; it++) {
+      const items = new Set(dem.filter((d) => (r.columns['m_' + d.k] || 0) > 1e-6).map((d) => d.i));
+      let best = null, prev = null;
+      for (const p of new Set([...PAIRES.filter((q) => items.has(q.i)), ...coupes])) {
+        const bb = {}; if (prev) bb[prev.v] = [rv(prev), rv(prev)]; bb[p.v] = [1 - rv(p), 1 - rv(p)];
+        const rr = await L.demande({}, bb), s2 = arrondir(rr.columns);
+        if (!best || s2.cout < best.sol.cout) best = { p, sol: s2, r: rr };
+        prev = p;
+      }
+      if (!best || best.sol.mq > sol.mq - 1e-3) { if (prev) await L.demande({}, { [prev.v]: [rv(prev), rv(prev)] }); break; }
+      const bb = {}; if (prev && prev !== best.p) bb[prev.v] = [rv(prev), rv(prev)];
+      roles[best.p.z + '|' + best.p.i] = rv(best.p) ? 'U' : 'L'; bb[best.p.v] = [rv(best.p), rv(best.p)];
+      r = await L.demande({}, bb); sol = arrondir(r.columns);
+      inverses.push(best.p.i + ' zone ' + best.p.z + ' -> ' + roles[best.p.z + '|' + best.p.i]);
+    }
+    const mqs = dem.filter((d) => (r.columns['m_' + d.k] || 0) > 1e-6);
+    console.log('   roles fixes : chargement', n1, '| dechargement', PAIRES.length - n1, '| coupes', coupes.length, '| manque', mq0.toFixed(2), inverses.length ? '| ' + inverses.length + ' inverses (' + inverses.join(', ') + ')' : '', '| note', M(sol.cout), '| manque', sol.mq.toFixed(2), mqs.slice(0, 5).map((d) => d.i + ' ' + r.columns['m_' + d.k].toFixed(2) + ' (' + d.quoi + ')').join(' ; '));
+    return sol;
+  };
   {
     const offZ = {}, demZ = {};
     for (const c of CH) offZ[c.z.z + '|' + c.s.i] = (offZ[c.z.z + '|' + c.s.i] || 0) + c.s.q;
@@ -288,10 +440,13 @@ async function lineaire() {
     for (const o of OD) rho[o.v] = (QUAI + 2 * GARE / 4) / Math.max(1, Math.min(QCAP[o.i], offZ[o.a + '|' + o.i] || 0, demZ[o.b + '|' + o.i] || 0));
   }
   let derniere = await resoudre();
-  if (derniere.cout < meilleur.cout - 1) meilleur = derniere;
+  if (propre(derniere) && (!meilleur || derniere.cout < meilleur.cout - 1)) meilleur = derniere;
   console.log('   pente 0 (prix de depart corriges) :', M(derniere.cout), derniere === meilleur ? '(meilleur)' : '');
-  let sans = 0, k = 1;
-  for (; k <= PENTES; k++) {
+  // patience sur la meilleure note du cycle (avant le premier choix des roles : solutions avec croisements comprises, comme
+  // l'ajustement des prix ordinaire ; ensuite toutes les solutions sont sans croisement)
+  // --pentes tours au plus par cycle
+  let sans = 0, k = 1, k0 = 0, bestCycle = derniere.cout;
+  for (; ; k++) {
     let change = 0;
     for (const o of OD) {
       const u = derniere.U[pk(o)]; if (!(u > 1e-6)) continue;
@@ -304,16 +459,103 @@ async function lineaire() {
       rho[o.v] = nv;
     }
     derniere = await resoudre();
-    const mieux = derniere.cout < meilleur.cout - 1;
-    if (mieux) { meilleur = derniere; sans = 0; } else sans++;
-    if (mieux || k % 10 === 0) console.log('   pente', k, ':', M(derniere.cout), mieux ? '(meilleur)' : '');
-    if (!change || sans >= PATIENCE) break;
+    const p = propre(derniere), mieux = p && (!meilleur || derniere.cout < meilleur.cout - 1);
+    if (mieux) meilleur = derniere;
+    if (derniere.cout < bestCycle - 1) { bestCycle = derniere.cout; sans = 0; } else sans++;
+    if (mieux || k % 10 === 0) console.log('   pente', k, ':', M(derniere.cout), mieux ? '(meilleur)' : '', p ? '' : '| croisements ' + croisements(derniere.cols).length);
+    if (!change || sans >= PATIENCE || k - k0 >= PENTES) {
+      if (CROISEMENT === 0 && !rolesFixes) {
+        rolesFixes = true;
+        derniere = await resoudreRoles();
+        if (propre(derniere) && (!meilleur || derniere.cout < meilleur.cout - 1)) meilleur = derniere;
+        sans = 0; bestCycle = derniere.cout; k0 = k;
+        continue;
+      }
+      break;
+    }
   }
   L.fin();
-  const duree = Math.round((Date.now() - t0) / 1000), tours = Math.min(k, PENTES);
+  if (!meilleur) { console.error('aucune solution sans croisement en', k, 'tours'); process.exit(1); }
+  const duree = Math.round((Date.now() - t0) / 1000), tours = k;
   relMqV = dem.reduce((a, d) => a + (rel.columns['m_' + d.k] || 0), 0);
-  fs.writeFileSync(FE, JSON.stringify({ origine: ORI, decalage: DEC, zones: zones.length, liens: OD.length, borne, relMq: relMqV, tours, duree, meilleur }));
+  fs.writeFileSync(FE, JSON.stringify({ origine: ORI, decalage: DEC, zones: zones.length, liens: OD.length, borne, relMq: relMqV, tours, duree, meilleur, roles }));
   console.log('slope scaling :', M(meilleur.cout), 'en', duree, 's (' + tours + ' tours)');
+}
+// --- --retire <note> (voir l'en-tete) : retrait un par un des croisements de la reference, dans ses wagons
+async function retirer() {
+  const t0 = Date.now(), cle = (z, i) => z + '|' + i, INF = 1e30;
+  borne = E0.borne; relMqV = E0.relMq;
+  const sort = {}, entre = {}, offZ = {}, demZ = {}, refO = {}, refI = {};
+  for (const o of OD) { (sort[cle(o.a, o.i)] = sort[cle(o.a, o.i)] || []).push(o); (entre[cle(o.b, o.i)] = entre[cle(o.b, o.i)] || []).push(o); }
+  for (const c of CH) offZ[cle(c.z.z, c.s.i)] = (offZ[cle(c.z.z, c.s.i)] || 0) + c.s.q;
+  for (const c of DE) demZ[cle(c.z.z, c.d.i)] = (demZ[cle(c.z.z, c.d.i)] || 0) + c.d.q;
+  for (const t of REF.trains) { if (!(t.q > 0)) continue; refO[cle(t.a, t.i)] = (refO[cle(t.a, t.i)] || 0) + t.q; refI[cle(t.b, t.i)] = (refI[cle(t.b, t.i)] || 0) + t.q; }
+  // etat d'une (zone, objet) qui peut envoyer et recevoir : 'X' croisement permis, 'E' envoi seul, 'R' reception seule ; au
+  // depart, 'X' pour les croisements de la reference, le sens de la reference pour les autres (zone inemployee pour
+  // l'objet : le plus gros de l'offre et de la demande a portee)
+  const etat = {}, croises = [], auPlusGros = (k) => ((offZ[k] || 0) >= (demZ[k] || 0) ? 'E' : 'R');
+  let inemployees = 0;
+  for (const k of Object.keys(sort)) {
+    if (!entre[k]) continue;
+    const o = refO[k] || 0, e = refI[k] || 0;
+    if (o > 0 && e > 0) { etat[k] = 'X'; croises.push(k); } else if (o > 0) etat[k] = 'E'; else if (e > 0) etat[k] = 'R'; else { etat[k] = auPlusGros(k); inemployees++; }
+  }
+  const haut = (o) => (etat[cle(o.a, o.i)] === 'R' || etat[cle(o.b, o.i)] === 'E' ? 0 : INF);
+  const bornesDe = (k) => { const b = {}; for (const o of [...(sort[k] || []), ...(entre[k] || [])]) b[o.v] = [0, haut(o)]; return b; };
+  const es = (cols, k) => ({ o: (sort[k] || []).reduce((a, x) => a + (cols[x.v] || 0), 0), e: (entre[k] || []).reduce((a, x) => a + (cols[x.v] || 0), 0) });
+  const net = (s) => s.cout - MANQUE * s.mq;
+  const rho = {}; for (const o of OD) rho[o.v] = 0;
+  const L = ouvrirLp(ecrire(rho));
+  const s0 = arrondir((await L.premiere).columns);
+  let nLp = 1;
+  const resoudre = async (b) => { nLp++; return arrondir((await L.demande({}, b)).columns); };
+  console.log('   dans les wagons de la reference, sens libres :', M(net(s0)), '| wagons', s0.nw, '| gares', s0.ng, '| manque', s0.mq.toFixed(3), '| croisements', croisements(s0.cols).length);
+  const b0 = {}; for (const o of OD) if (haut(o) === 0) b0[o.v] = [0, 0];
+  let cur = await resoudre(b0);
+  console.log('   sens de la reference fixes (' + croises.length + ' croisements libres, ' + inemployees + ' zones inemployees pour un objet) :', M(net(cur)), '| wagons', cur.nw, '| gares', cur.ng, '| manque', cur.mq.toFixed(3), '| croisements', croisements(cur.cols).length);
+  if (cur.mq > 0.01) { console.error('retire : la reference ne tient pas dans ses propres wagons (manque ' + cur.mq.toFixed(3) + ' objets/min)'); L.fin(); process.exit(1); }
+  const TOLMQ = cur.mq + 1e-3, depart = cur;
+  const vol = (k) => Math.min(refO[k], refI[k]);
+  let restants = croises.slice().sort((p, q) => vol(p) - vol(q)), attente = {}, passe = 0;
+  const retires = [], echec = {};
+  for (;;) {
+    passe++; const gardes = []; let n = 0;
+    for (const k of restants) {
+      const c = es(cur.cols, k);
+      if (!(c.o > 1e-6 && c.e > 1e-6)) {
+        // ne croise plus dans la solution courante : sens fige tel quel, sans resoudre (la solution reste valable)
+        etat[k] = c.o > 1e-6 ? 'E' : c.e > 1e-6 ? 'R' : auPlusGros(k);
+        Object.assign(attente, bornesDe(k)); retires.push({ k, sens: etat[k], surcout: 0, passe }); n++; continue;
+      }
+      let best = null, moins = null;
+      for (const sens of ['E', 'R']) {
+        etat[k] = sens;
+        const s = await resoudre({ ...attente, ...bornesDe(k) }); attente = {};
+        if (s.mq <= TOLMQ && (!best || net(s) < net(best.s))) best = { sens, s };
+        if (!moins || s.mq < moins.mq) moins = { sens, mq: s.mq, objets: [...new Set(dem.filter((d) => (s.cols['m_' + d.k] || 0) > 1e-6).map((d) => d.i))] };
+      }
+      if (best) { etat[k] = best.sens; retires.push({ k, sens: best.sens, surcout: net(best.s) - net(cur), passe }); cur = best.s; n++; } else { etat[k] = 'X'; gardes.push(k); echec[k] = moins; }
+      attente = bornesDe(k);
+    }
+    console.log('   passe', passe, ':', n, 'retires |', gardes.length, 'gardes |', M(net(cur)), '| wagons', cur.nw, '| gares', cur.ng);
+    restants = gardes;
+    if (!n || !restants.length) break;
+  }
+  cur = await resoudre(attente);
+  L.fin();
+  const reste = croisements(cur.cols);
+  if (cur.mq > TOLMQ || reste.some((x) => etat[cle(x.z, x.i)] !== 'X')) { console.error('retire : solution finale incoherente (manque ' + cur.mq.toFixed(3) + ', ' + reste.length + ' croisements)'); process.exit(1); }
+  meilleur = cur;
+  const duree = Math.round((Date.now() - t0) / 1000), zi = (k) => { const [z, i] = k.split('|'); return { z: +z, i }; };
+  retrait = {
+    reference: RETIRE, liens: Object.keys(WREF).length, wagonsReference: Object.values(WREF).reduce((a, b) => a + b, 0), croisementsReference: croises.length,
+    depart: { cout: net(depart), wagons: depart.nw, gares: depart.ng, manque: depart.mq }, passes: passe, resolutions: nLp,
+    retires: retires.map((r) => ({ ...zi(r.k), sens: r.sens === 'E' ? 'envoi' : 'reception', surcout: Math.round(r.surcout), volume: Math.round(vol(r.k) * 100) / 100, passe: r.passe })),
+    // croisement garde : le retirer laisserait au moins « manque » objets/min sans wagon (sens le moins mauvais), sur ces objets
+    gardes: restants.map((k) => { const c = es(cur.cols, k); return { ...zi(k), entre: Math.round(c.e * 100) / 100, sort: Math.round(c.o * 100) / 100, sansWagon: Math.round(echec[k].mq * 100) / 100, objets: echec[k].objets }; }),
+  };
+  fs.writeFileSync(FE, JSON.stringify({ origine: ORI, decalage: DEC, zones: zones.length, liens: OD.length, borne, relMq: relMqV, tours: nLp, duree, meilleur, retrait }));
+  console.log('retrait :', retires.length, 'croisements retires sur', croises.length, '|', restants.length, 'gardes | convoyeurs et train', M(net(cur) - cur.nw * QUAI - cur.ng * GARE), '(reference dans ses wagons : ' + M(net(depart) - depart.nw * QUAI - depart.ng * GARE) + ') | en', duree, 's (' + nLp + ' resolutions)');
 }
 
 // --- 5. CP-SAT : partie entiere, ce qui part en train fixe (meilleure solution) ; correctifs du 21/11/2026 (agent Fable,
@@ -329,9 +571,9 @@ async function lineaire() {
 const UNITE = 100, GRAINES = arg('graines', 2), FILS = arg('fils', 8);
 let finale;
 (async () => {
-  await lineaire();
-  finale = { ...meilleur, statut: 'slope scaling' };
-  if (CPSAT > 0) {
+  if (RETIRE) await retirer(); else await lineaire();
+  finale = { ...meilleur, statut: RETIRE ? 'retrait des croisements de ' + RETIRE : 'slope scaling' };
+  if (CPSAT > 0 && !RETIRE) {
     const C = meilleur.cols, R = (v) => C[v] || 0, morceaux = [];
     const parS = {}, parD = {};
     for (const c of CH) (parS[c.s.k] = parS[c.s.k] || []).push(c);
@@ -382,7 +624,7 @@ let finale;
     if (nonCouvert) console.log('depart : decharge non couvert', nonCouvert / UNITE, 'objets/min (le controle de juge_cpsat.py le signalera)');
     const caps = {}; for (const i of Object.keys(QCAP)) caps[i] = Math.floor(QCAP[i] * UNITE);
     const fi = S + 'juge-' + NOM + '-cpsat.json';
-    fs.writeFileSync(fi, JSON.stringify({ morceaux, caps, unite: UNITE, fluides: [...FL], quai: QUAI, gare: GARE, train: TRAIN, zones: zones.map((z) => ({ x: z.x, y: z.y })), odDepart, temps: CPSAT, fils: FILS }));
+    fs.writeFileSync(fi, JSON.stringify({ morceaux, caps, unite: UNITE, fluides: [...FL], quai: QUAI, gare: GARE, train: TRAIN, zones: zones.map((z) => ({ x: z.x, y: z.y })), odDepart, temps: CPSAT, fils: FILS, sansCroisement: CROISEMENT === 0 }));
     // constante hors CP-SAT (convoyeurs directs + manque), pour la page de suivi (cout total = sous-probleme + constante)
     console.log('hors CP-SAT :', (meilleur.cv + MANQUE * meilleur.mq).toFixed(0));
     console.log('CP-SAT :', GRAINES, 'processus de', FILS, 'fil(s),', FILS > 1 ? CPSAT + ' s chacun' : 'temps deterministe ' + CPSAT, '| morceaux', morceaux.length);
@@ -413,6 +655,12 @@ let finale;
   }
   // --- bilan
   const transport = finale.cout - MANQUE * finale.mq;
+  // croisements de la solution retenue (zone, objet recus ET envoyes par train), quel que soit --croisement
+  const nCroise = (() => {
+    const fl = finale.sol ? finale.sol.o.flux.map((f) => ({ a: f.a, b: f.b, i: f.i, q: f.q })) : OD.filter((o) => (meilleur.cols[o.v] || 0) > 1e-6).map((o) => ({ a: o.a, b: o.b, i: o.i, q: meilleur.cols[o.v] }));
+    const IN = {}, OUT = {}; for (const f of fl) { OUT[f.a + '|' + f.i] = (OUT[f.a + '|' + f.i] || 0) + f.q; IN[f.b + '|' + f.i] = (IN[f.b + '|' + f.i] || 0) + f.q; }
+    const ks = Object.keys(OUT).filter((k) => IN[k]); return { n: ks.length, volume: ks.reduce((s, k) => s + Math.min(IN[k], OUT[k]), 0) };
+  })();
   const res = {
     plan: NOM, solution: SOL || null, date: new Date().toISOString(), regle: 'tournees de 4 poles au plus, wagons partages a rang fixe (solides), un fluide par wagon, gares mixtes',
     parametres: { RAYON, RU, CU, BELT, TRAIN, QUAI, GARE, MANQUE, MAILLE, GRILLE, EMPRISE, CPSAT, PENTES, PATIENCE, GRAINES, FILS, DECALAGE: DEC, ZONES, PAS, GARDE, ORIGINE: ORI, CALAGE, TOL, CHARGE }, etales: deplaces, zones: zones.length,
@@ -422,6 +670,7 @@ let finale;
     charges: CHARGE ? (() => { const X = D.exemplaires.map((e, k) => (pos[k].actif ? (meilleur.cols['x_' + k] || 0) : null)), a = X.filter((v) => v != null), ex = X.slice(N_ORIGINE); return { modules: a.length, pleins: a.filter((v) => v > 0.99).length, partiels: a.filter((v) => v > 0.01 && v <= 0.99).length, arretes: a.filter((v) => v <= 0.01).length, supplementaires: ex.length, chargeDesSupplementaires: ex.length ? ex.reduce((p, v) => p + v, 0) / ex.length : null }; })() : null,
     // plan elimine : il ne produit pas ce qu'il consomme (deficit hors tolerance) ou un intrant reste non servi
     elimine: deficits.length > 0 || finale.mq > 0.01, arrondis: rognes, deficits,
+    croisement: CROISEMENT, croisements: nCroise, ...(retrait ? { retrait } : {}),
   };
   fs.writeFileSync(S + 'juge-' + NOM + '.json', JSON.stringify(res, null, 1));
   // --- donnees de la carte (utilisateur, 21/11/2026 : « y'a moyen de voir a quoi ca ressemble ») : juge-<nom>-carte.json,
@@ -467,6 +716,7 @@ let finale;
   console.log('   convoyeurs directs', M(finale.cv), '| convoyeurs des gares', M(finale.cvz), '| train', M(finale.tr));
   console.log('   wagons (paires de quais)', finale.nw, ':', M(finale.nw * QUAI), '| gares (mixtes)', finale.ng, ':', M(finale.ng * GARE));
   console.log('   manque', Math.round(finale.mq * 10) / 10, 'objets/min (compte a part)' + (res.elimine ? ' -> PLAN ELIMINE' : ''));
+  console.log('   croisements (zone, objet recu et envoye par train) :', nCroise.n, '|', Math.round(nCroise.volume), 'objets/min' + (CROISEMENT === 0 ? ' (interdits)' : ''));
   if (res.charges) console.log('   charge des modules :', res.charges.pleins, 'pleins,', res.charges.partiels, 'partiels,', res.charges.arretes, 'a l\'arret' + (res.charges.supplementaires ? ' | ' + res.charges.supplementaires + ' supplementaires, charge moyenne ' + Math.round(100 * res.charges.chargeDesSupplementaires) + ' %' : ''));
   console.log('duree :', Math.round((Date.now() - T_DEBUT) / 1000), 's');
   console.log('ecrit juge-' + NOM + '.json');
@@ -511,4 +761,4 @@ async function orchestrer() {
     process.exit(code);
   });
 }
-if (CALAGES > 1 && !ETAT && !ENFANT && !(REPRISE && fs.existsSync(S + 'juge-' + NOM + '-etat.json'))) orchestrer(); else principal();
+if (CALAGES > 1 && !ETAT && !ENFANT && !RETIRE && !(REPRISE && fs.existsSync(S + 'juge-' + NOM + '-etat.json'))) orchestrer(); else principal();

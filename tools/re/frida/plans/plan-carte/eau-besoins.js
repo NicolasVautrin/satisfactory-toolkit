@@ -17,17 +17,21 @@ const TABLE = [
   [/acide sulfurique/, () => 50],
   [/carburant dilue/, () => 100],
   [/caoutchouc residuel/, () => 40],
+  // melangeurs d'acide nitrique nommes dans un libelle (demi-module de carburant pour fusees) : Nitric Acid, 30 d'eau par
+  // machine (recette du jeu, data/gameData.json : 120 azote + 30 eau + 10 plaques -> 30 acide)
+  [/acide nitrique/, () => 30],
 ];
 // machines sans precision dans le libelle : selon ce que sort le type
 const NUS = { lca: [/raffineries?/, 24], cqz: [/raffineries?/, 37.5], nit: [/melangeurs?/, 150] };
 // HARDCODE (passe-modules.js, EAU_RF) : demi-module de carburant pour fusees, machines non relevees, 200 m3/min (2 melangeurs
-// de carburant dilue)
+// de carburant dilue). Ne vaut que pour les donnees d'avant le 25/11/2026, dont le libelle dit « machines non relevees » :
+// depuis, le libelle nomme toutes les machines du demi-module (machines-carburant.js) et leur eau est comptee par la table.
 const EN_PLUS = { rf: 200 };
 // eau d'un module de chaque type, a son debit nominal (nom du type -> { parModule, debit, detail })
 function eauParType(D) {
   const out = new Map();
   for (const t of Object.values(D.types)) {
-    let tot = EN_PLUS[t.sortie] || 0, nomPrec = '';
+    let tot = /machines non relevees/.test(t.libelle || '') ? EN_PLUS[t.sortie] || 0 : 0, nomPrec = '';
     const detail = [];
     for (const p of String(t.libelle || '').split(' + ')) {
       const mm = /^(\d+(?:[.,]\d+)?)\s+(.*)$/.exec(p.trim()); if (!mm) continue;

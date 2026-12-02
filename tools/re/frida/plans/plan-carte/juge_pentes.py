@@ -3,7 +3,8 @@
 # (modele relu et resolu de zero par resoudre_lp.py). Ici le modele est lu une fois ; a chaque tour, seuls les couts des flux
 # entre zones changent et HiGHS repart de la base precedente.
 # Dialogue par lignes JSON : a l'ouverture, resout le modele tel qu'ecrit et rend { status, objective, columns } ; puis, pour
-# chaque ligne recue { "couts": { variable: cout } }, change ces couts, resout et rend la meme chose.
+# chaque ligne recue { "couts": { variable: cout }, "bornes": { variable: [min, max] } }, change ces couts (et ces bornes),
+# resout et rend la meme chose.
 #   python -u -I juge_pentes.py <modele.lp>
 import json
 import math
@@ -42,6 +43,10 @@ for ligne in sys.stdin:
     ligne = ligne.strip()
     if not ligne:
         continue
-    for k, c in json.loads(ligne)['couts'].items():
+    msg = json.loads(ligne)
+    for k, c in msg['couts'].items():
         h.changeColCost(idx[k], float(c))
+    # bornes { variable: [min, max] } (juge.js --croisement 0 : roles des zones fixes ou liberes)
+    for k, (lo, hi) in msg.get('bornes', {}).items():
+        h.changeColBounds(idx[k], float(lo), float(hi))
     print(json.dumps(resoudre()), flush=True)

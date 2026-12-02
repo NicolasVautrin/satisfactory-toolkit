@@ -31,6 +31,12 @@ const RV = lit('reseau-voie-' + RN + '.json'), TJ = lit('tournees-' + RN + '.jso
 // fixees (passe-eau.js) : liaisons source -> amas (tuyaux Mk2, pompes), sources (extracteurs) ; calques « tuyaux d'eau »
 // et « sources d'eau »
 const PE = lit('passe-eau-' + NOM + '.json');
+// couloirs (utilisateur, 22/11/2026 : « y'aurait peut-etre moyen de definir les couloirs et meme qu'ils apparaissent sur la
+// map avant de commencer a construire », « il faut aller au dela de l'amat qu'on build et prolonger jusqu'aux amats
+// adjacents ») : couloirs.json, fichier general (tous les amas), calques « couloirs » et « emprises »
+// --couloirs <fichier> (defaut couloirs.json) ; --couloirs 0 : aucun couloir (utilisateur, 23/11/2026 : « tu peux effacer les
+// anciens couloirs de la carte » : sur la carte d'un autre plan, ceux de la reference n'ont pas de sens)
+const CO = (() => { const i = process.argv.indexOf('--couloirs'), f = i < 0 ? 'couloirs.json' : process.argv[i + 1]; return f === '0' ? null : lit(f); })();
 const TD = TJ ? TJ.res.find((r) => r.nom.startsWith('(d)')) || TJ.res[0] : null;
 const meta = require(ROOT + 'data/viewer-assets/landscape/landscape_layout.json');
 fs.mkdirSync(OUT, { recursive: true });
@@ -46,7 +52,7 @@ const f1 = (v) => Math.round(v * 10) / 10;
 const RAYON = C.rayon || 700, RPX = (RAYON * 100) / SC; // portee des convoyeurs, en px de la carte
 
 // --- couleurs et noms (carte-plan.js : COL, NOMS ; une-passe-carte.js : FAM, eclaircies pour le fond sombre)
-const COL = { Iron: '#c9643b', Copper: '#e8a33d', Stone: '#b9b4a6', Coal: '#3b3b3b', Oil: '#7b3fa0', Gold: '#e6d34a', RawQuartz: '#e86fb8', Bauxite: '#b5462f', Sulfur: '#d6e83c', SAM: '#8a5cf0', Uranium: '#3ce86a', Water: '#3aa0ff', NitrogenGas: '#9fe0ff', Nitrogen: '#9fe0ff', Geyser: '#ff7a3c' };
+const COL = { Iron: '#c9643b', Copper: '#e8a33d', Stone: '#b9b4a6', Coal: '#3b3b3b', Oil: '#7b3fa0', Gold: '#e6d34a', RawQuartz: '#e86fb8', Bauxite: '#ff2020', Sulfur: '#d6e83c', SAM: '#8a5cf0', Uranium: '#3ce86a', Water: '#3aa0ff', NitrogenGas: '#9fe0ff', Nitrogen: '#9fe0ff', Geyser: '#ff7a3c' };
 const RES = { Iron: 'fer', Copper: 'cuivre', Stone: 'calcaire', Coal: 'charbon', Oil: 'pétrole', Gold: 'caterium', RawQuartz: 'quartz', Bauxite: 'bauxite', Sulfur: 'soufre', SAM: 'SAM', Uranium: 'uranium', Water: 'eau', NitrogenGas: 'azote', Nitrogen: 'azote', Geyser: 'geyser' };
 const FAM = { passe1: ['#d6a3cb', 'passe 1'], passe2: ['#74a9ff', 'passe 2'], passe3: ['#7fdc78', 'passe 3'], passe4: ['#ffa54f', 'passe 4'], haut: ['#ff6b6b', 'haut du plan'], alu: ['#8be8df', 'aluminium'], petrochimie: ['#d9a877', 'pétrochimie'], carburant: ['#ffe066', 'carburant'] };
 const fam = (p) => FAM[p] || ['#d0d0d0', String(p)];
@@ -90,6 +96,23 @@ const vers = (d) => (d.quoi && C.fixes.some((f) => f.nom === d.quoi && f.x === d
 // --- zones de gare : wagons au depart et a l'arrivee, objets charges et decharges (flux de train), convoyeurs
 const ZA = new Map();
 for (const z of C.zones) ZA.set(z.z, { ...z, wOut: 0, wIn: 0, chq: {}, deq: {}, nCh: 0, qCh: 0, nDe: 0, qDe: 0, part: new Set() });
+// gares des tournees quand elles existent (utilisateur, 22/11/2026 : « on garde une gare par tournee , par contre il faut que
+// la map utilise ca aussi ») : une gare par tournee qui s'arrete au pole, portee par la zone qui place le pole (tournees.js :
+// premiere zone d'un pole, les zones a moins de 500 m echangent par convoyeur) ; le juge, lui, compte les quais / 4
+if (TD) {
+  const garesH = TJ.hubs.map((h, i) => TD.lignes.filter((l) => l.cyc.includes(i)).reduce((n, l) => n + (l.x || 1), 0));
+  for (const a of ZA.values()) {
+    let b = -1, bd = Infinity;
+    TJ.hubs.forEach((h, i) => { const d = Math.hypot(h.x - a.x, h.y - a.y); if (d < bd) { bd = d; b = i; } });
+    a.gares = 0;
+    if (b < 0 || bd >= 50000) continue;
+    a.pole = b;
+    if (bd < 100) a.gares = garesH[b];
+  }
+  for (const a of ZA.values()) if (a.pole != null && !a.gares) { const t = [...ZA.values()].find((x) => x.pole === a.pole && x.gares); if (t) a.zonePole = t.z; }
+}
+const garesTxt = (a) => (a.zonePole != null ? `gares du pôle à la zone ${a.zonePole}` : `${pl(a.gares, 'gare')} de 4 quais${TD && a.gares ? ' (une par tournée)' : ''}`);
+const quaisPole = (a) => [...ZA.values()].filter((x) => x === a || (a.pole != null && x.pole === a.pole)).reduce((n, x) => n + x.wOut + x.wIn, 0);
 const zone = (z, quoi) => { const a = ZA.get(z); if (!a) avert.push(quoi + ' : zone ' + z + ' absente de la liste des zones'); return a; };
 for (const w of C.wagons) { const a = zone(w.a, 'wagon'), b = zone(w.b, 'wagon'); if (a) { a.wOut += w.n; a.part.add(w.b); } if (b) { b.wIn += w.n; b.part.add(w.a); } }
 for (const t of C.trains) { const a = zone(t.a, 'train'), b = zone(t.b, 'train'); if (a) { a.chq[t.i] = (a.chq[t.i] || 0) + t.q; a.part.add(t.b); } if (b) { b.deq[t.i] = (b.deq[t.i] || 0) + t.q; b.part.add(t.a); } }
@@ -113,7 +136,7 @@ const PART = {};
 for (const a of ZA.values()) PART[a.z] = [...a.part].filter((z) => ZA.has(z)).sort((x, y) => x - y);
 
 // --- SVG, calque par calque (un <g> par calque, infobulles en data-t, lues par delegation)
-const g = { portee: [], dir: [], rad: [], cg: [], gis: [], fix: [], mod: [], rf: [], trs: [], trf: [], zon: [], mq: [], voie: [], tuy: [], seau: [] };
+const g = { portee: [], dir: [], rad: [], cg: [], gis: [], fix: [], mod: [], rf: [], trs: [], trf: [], zon: [], mq: [], voie: [], tuy: [], seau: [], co: [], em: [] };
 // convoyeurs radioactifs mis en evidence (utilisateur, 21/11/2026 : « tu peux mettre en evidence les convoyeurs radioactif sur
 // la carte ») : objets qui ne prennent jamais le train (champ radioactifs des donnees ; a defaut, fichiers ecrits avant ce
 // champ : uranium, barres d'uranium, dechets), en trait epais, une couleur par objet, calque a part
@@ -165,6 +188,59 @@ if (PE) {
     }
     const t = `Source d'eau : ${so.sorte} ${card(so.x, so.y)}\n${so.extracteurs} extracteur${so.extracteurs > 1 ? 's' : ''} à 250 % : ${fr(so.q)} m³/min pris sur ${fr(so.capacite)} possibles${so.q >= so.capacite - 150 ? ' (pris en entier)' : ''}\neau à ${fr(so.niveau / 100)} m`;
     g.seau.push(`<circle class="se${so.q >= so.capacite - 150 ? ' plein' : ''}" cx="${x}" cy="${y}" r="${f1(2.2 + 1.4 * Math.sqrt(so.extracteurs))}" data-t="${esc(t)}"/>`);
+  }
+}
+// couloirs : un trait par troncon (contenu constant), epaisseur selon le nombre de lignes ; convoyeurs Mk6 (1 200 /min) et
+// tuyaux Mk2 (600 m3/min) comptes par objet et par sens (les lignes d'un meme objet dans le meme sens se partagent) ;
+// petits flux fusionnes (utilisateur, 22/11/2026 : « les petits flux peuvent etre merges ») : sous PETIT_CO /min, les
+// objets d'un meme sens partagent des convoyeurs mixtes (rangement decroissant, 1 200 /min par convoyeur) ; au-dessus, un
+// objet garde son convoyeur pur ; un fluide garde toujours son tuyau ; emprises : rectangles en pointille
+const CAP_CO = { convoyeur: 1200, tuyau: 600 };
+const PETIT_CO = 300; // un quart de convoyeur Mk6 : en dessous, le flux voyage sur un convoyeur mixte (trie a l'arrivee)
+const convoyeursCouloir = (lignes) => {
+  const out = [];
+  for (const sens of ['aller', 'retour']) {
+    const grp = {};
+    for (const l of lignes) if (l.genre !== 'tuyau' && l.sens === sens) grp[l.objet] = (grp[l.objet] || 0) + l.debit;
+    const petits = [];
+    for (const [o, q] of Object.entries(grp)) {
+      if (q < PETIT_CO) { petits.push([o, q]); continue; }
+      for (let r = q; r > 1e-6; r -= CAP_CO.convoyeur) out.push({ sens, contenu: [[o, Math.min(r, CAP_CO.convoyeur)]] });
+    }
+    const bacs = [];
+    for (const [o, q] of petits.sort((a, b) => b[1] - a[1])) {
+      let b = bacs.find((x) => x.charge + q <= CAP_CO.convoyeur);
+      if (!b) { b = { sens, contenu: [], charge: 0 }; bacs.push(b); }
+      b.contenu.push([o, q]); b.charge += q;
+    }
+    out.push(...bacs);
+  }
+  return out;
+};
+const coBilan = { n: 0, m: 0, conv: 0, tuy: 0 };
+if (CO) {
+  for (const c of CO.couloirs || []) {
+    const pts = c.points || [];
+    if (pts.length < 2) { avert.push('couloir ' + c.id + ' : moins de 2 points'); continue; }
+    let m = 0;
+    for (let i = 1; i < pts.length; i++) m += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y) / 100;
+    const grp = {};
+    for (const l of c.lignes || []) if (l.genre === 'tuyau') { const k = l.objet + '|' + l.sens; grp[k] = (grp[k] || 0) + l.debit; }
+    let nt = 0;
+    for (const q of Object.values(grp)) nt += Math.ceil(q / CAP_CO.tuyau);
+    const cv = convoyeursCouloir(c.lignes || []), nc = cv.length, mixtes = cv.filter((b) => b.contenu.length > 1);
+    coBilan.n++; coBilan.m += m; coBilan.conv += nc; coBilan.tuy += nt;
+    const lig = (c.lignes || []).map((l) => `• ${l.objet} ${fq(l.debit)} ${l.unite === 'm3/min' ? 'm³/min' : '/min'} : ${l.de} → ${l.vers} [${l.etat === 'pose' ? 'module posé' : 'module à construire'} : ${l.module}]`);
+    const mix = mixtes.map((b) => `• convoyeur mixte (${b.sens}) : ${b.contenu.map(([o, q]) => o + ' ' + fq(q)).join(' + ')} = ${fq(b.charge)} /min`);
+    const t = `Couloir : ${c.nom}${c.amas ? ' (amas ' + c.amas + ')' : ''}\n${lon(m)}${c.altitude != null ? ', en l\'air à ' + fr(c.altitude) + ' m' : ''} · ${pl(nc, 'convoyeur')} Mk6${mixtes.length ? ' (dont ' + mixtes.length + ' mixte' + (mixtes.length > 1 ? 's' : '') + ', petits flux de moins de ' + fr(PETIT_CO) + ' /min triés à l\'arrivée)' : ''}, ${fr(nt)} tuyau${nt > 1 ? 'x' : ''} Mk2` + (lig.length ? '\n' + lig.join('\n') : '\naucune ligne') + (mix.length ? '\n' + mix.join('\n') : '') + (c.note ? '\n' + c.note : '');
+    const p = pts.map((q) => { const x = f1(px(q.x)), y = f1(py(q.y)); etend(x, y); return x + ',' + y; }).join(' ');
+    const w = f1(2.5 + 0.7 * Math.min(10, nc + nt));
+    g.co.push(`<g data-t="${esc(t)}"><polyline class="coc" points="${p}" stroke-width="${f1(+w + 2.4)}"/><polyline class="co${c.id === 'colonne' ? ' col' : ''}" points="${p}" stroke-width="${w}"/></g>`);
+  }
+  for (const e of CO.emprises || []) {
+    const x0 = f1(px(Math.min(e.x0, e.x1))), y0 = f1(py(Math.min(e.y0, e.y1))), x1 = f1(px(Math.max(e.x0, e.x1))), y1 = f1(py(Math.max(e.y0, e.y1)));
+    etend(x0, y0); etend(x1, y1);
+    g.em.push(`<g data-t="${esc('Emprise : ' + e.nom + (e.note ? '\n' + e.note : ''))}"><rect class="em" x="${x0}" y="${y0}" width="${f1(x1 - x0)}" height="${f1(y1 - y0)}"/><text x="${f1((+x0 + +x1) / 2)}" y="${f1(y0 - 3)}">${esc(e.nom)}</text></g>`);
   }
 }
 // voies ferrees : troncons de double voie construits, epaisseur selon la charge (trains/min, sens le plus charge)
@@ -222,7 +298,7 @@ const ZD = {};
 for (const a of [...ZA.values()].sort((u, v) => u.gares - v.gares)) {
   const x = f1(px(a.x)), y = f1(py(a.y)); etend(x, y, RPX);
   const vide = !a.gares, r = f1(vide ? 5 : 5 + 2.6 * Math.sqrt(a.gares));
-  const t = `Zone ${a.z} (${card(a.x, a.y)}) : ${pl(a.gares, 'gare')} de 4 quais` + `\nquais : ${fr(a.wOut)} au chargement, ${fr(a.wIn)} au déchargement (${fr(a.wOut + a.wIn)} sur ${fr(4 * a.gares)})` + (somme(a.chq) ? `\nchargé : ${liste(a.chq, 8)}` : '') + (somme(a.deq) ? `\ndéchargé : ${liste(a.deq, 8)}` : '') + `\nconvoyeurs : ${fr(a.nCh)} vers la gare, ${fr(a.nDe)} depuis la gare` + `\nliaisons avec ${pl(a.part.size, 'zone')} · clic : mettre en avant`;
+  const t = `Zone ${a.z} (${card(a.x, a.y)}) : ${garesTxt(a)}` + `\nquais : ${fr(a.wOut)} au chargement, ${fr(a.wIn)} au déchargement` + (a.gares ? ` (${fr(quaisPole(a))} sur ${fr(4 * a.gares)})` : '') + (somme(a.chq) ? `\nchargé : ${liste(a.chq, 8)}` : '') + (somme(a.deq) ? `\ndéchargé : ${liste(a.deq, 8)}` : '') + `\nconvoyeurs : ${fr(a.nCh)} vers la gare, ${fr(a.nDe)} depuis la gare` + `\nliaisons avec ${pl(a.part.size, 'zone')} · clic : mettre en avant`;
   g.portee.push(`<circle class="zl zp${vide ? ' vide' : ''}" data-z="${a.z}" cx="${x}" cy="${y}" r="${f1(RPX)}"/>`);
   g.zon.push(`<g class="zl zm${vide ? ' vide' : ''}" data-z="${a.z}" data-g="${a.gares}" data-t="${esc(t)}"><circle cx="${x}" cy="${y}" r="${r}"/><text x="${x}" y="${y}" font-size="${f1(Math.max(7, r * 1.1))}">${a.gares}</text></g>`);
   // fiche de la zone (panneau du clic)
@@ -232,7 +308,7 @@ for (const a of [...ZA.values()].sort((u, v) => u.gares - v.gares)) {
     const cel = (s) => (somme(p.w[s]) ? `<b>${esc(wTxt(p.w[s]))}</b>` + (somme(p.f[s]) ? `<br>${esc(liste(p.f[s], 20))}` : '') : '<span class="doux">—</span>');
     return `<tr><td><a href="#" data-zone="${b}">zone ${b}</a><br><span class="doux">${card(Z2.x, Z2.y)}, ${lon(m)}</span></td><td>${cel(dep)}</td><td>${cel(arr)}</td></tr>`;
   }).join('');
-  ZD[a.z] = `<h2>Zone ${a.z} <span class="doux">${card(a.x, a.y)}</span></h2><p><b>${pl(a.gares, 'gare')}</b> de 4 quais : ${fr(a.wOut)} quais au chargement, ${fr(a.wIn)} au déchargement, ${fr(a.wOut + a.wIn)} sur ${fr(4 * a.gares)}.</p>` +
+  ZD[a.z] = `<h2>Zone ${a.z} <span class="doux">${card(a.x, a.y)}</span></h2><p><b>${garesTxt(a)}</b> : ${fr(a.wOut)} quais au chargement, ${fr(a.wIn)} au déchargement${a.gares ? `, ${fr(quaisPole(a))} sur ${fr(4 * a.gares)}` : ''}.</p>` +
     `<p>Convoyeurs : ${fr(a.nCh)} vers la gare (${fq(a.qCh)} /min), ${fr(a.nDe)} depuis la gare (${fq(a.qDe)} /min).</p>` +
     (somme(a.chq) ? `<p><b>Chargé</b> : ${esc(liste(a.chq, 40))}</p>` : '') + (somme(a.deq) ? `<p><b>Déchargé</b> : ${esc(liste(a.deq, 40))}</p>` : '') +
     (lig ? `<table><thead><tr><th>Liaison</th><th>Départs</th><th>Arrivées</th></tr></thead><tbody>${lig}</tbody></table>` : '<p class="doux">Aucune liaison de train.</p>');
@@ -246,12 +322,13 @@ for (const q of C.manques) {
 }
 
 // --- controles de coherence (affiches dans la console et, en cas d'ecart, en tete de page)
-const totG = C.zones.reduce((s, z) => s + (z.gares || 0), 0), totW = C.wagons.reduce((s, w) => s + w.n, 0);
-if (B0.gares != null && totG !== B0.gares) avert.push(`total des gares de la carte (${totG}) différent du bilan (${B0.gares})`);
+const totG = [...ZA.values()].reduce((s, z) => s + (z.gares || 0), 0), totW = C.wagons.reduce((s, w) => s + w.n, 0);
+const garesRef = TD ? TD.gares : B0.gares;
+if (garesRef != null && totG !== garesRef) avert.push(`total des gares de la carte (${totG}) différent ${TD ? 'des tournées' : 'du bilan'} (${garesRef})`);
 if (B0.wagons != null && totW !== B0.wagons) avert.push(`total des wagons de la carte (${totW}) différent du bilan (${B0.wagons})`);
 for (const a of ZA.values()) {
-  if (!a.gares && (a.nCh || a.nDe || a.wOut || a.wIn)) avert.push(`zone ${a.z} sans gare mais avec ${a.nCh + a.nDe} convoyeurs et ${a.wOut + a.wIn} wagons`);
-  if (a.gares && a.wOut + a.wIn > 4 * a.gares) avert.push(`zone ${a.z} : ${a.wOut + a.wIn} quais pour ${a.gares} gares`);
+  if (!a.gares && a.zonePole == null && (a.nCh || a.nDe || a.wOut || a.wIn)) avert.push(`zone ${a.z} sans gare mais avec ${a.nCh + a.nDe} convoyeurs et ${a.wOut + a.wIn} wagons`);
+  if (a.gares && quaisPole(a) > 4 * a.gares) avert.push(`zone ${a.z} : ${quaisPole(a)} quais pour ${a.gares} gares`);
 }
 const vb0 = [Math.floor(bornes.x0 - 20), Math.floor(bornes.y0 - 20), Math.ceil(bornes.x1 - bornes.x0 + 40), Math.ceil(bornes.y1 - bornes.y0 + 40)];
 
@@ -260,7 +337,7 @@ const dateTxt = C.date ? new Date(C.date).toLocaleString('fr-FR', { timeZone: 'E
 const dec = Array.isArray(C.decalage) && C.decalage.some((v) => v) ? ` · décalage des modules ${C.decalage.join(', ')} cases` : '';
 const chip = (lib, val, sous) => `<span class="chip"><span class="lib">${lib}</span> <b>${val}</b>${sous ? ` <span class="doux">${sous}</span>` : ''}</span>`;
 const bilan = [
-  chip('Gares', fr(B0.gares ?? totG), B0.garesCout != null ? Mp(B0.garesCout) : ''),
+  chip('Gares', fr(TD ? totG : B0.gares ?? totG), TD ? 'une par tournée' : B0.garesCout != null ? Mp(B0.garesCout) : ''),
   chip('Wagons', fr(B0.wagons ?? totW), B0.wagonsCout != null ? Mp(B0.wagonsCout) : ''),
   B0.convoyeursDirects != null ? chip('Convoyeurs directs', Mp(B0.convoyeursDirects)) : '',
   B0.convoyeursGares != null ? chip('Convoyeurs des gares', Mp(B0.convoyeursGares)) : '',
@@ -271,9 +348,9 @@ const famLeg = Object.keys({ ...FAM, ...nbFam }).filter((k) => nbFam[k]).map((k)
 const resUtil = [...new Set(C.gisements.map((n) => n.res))];
 const resLeg = resUtil.map((r) => `<span><i class="rond" style="background:${COL[r] || '#fff'}"></i>${esc(RES[r] || r)}</span>`).join('');
 const trait = (cls) => `<svg width="26" height="10"><line class="${cls}" x1="1" y1="5" x2="25" y2="5"/></svg>`;
-const CALQUES = [['c-fond', 'fond de carte'], ...(RV ? [['c-voie', 'voies ferrées (double voie)']] : []), ...(PE ? [['c-tuy', 'tuyaux d\'eau'], ['c-seau', 'sources d\'eau']] : []), ['c-portee', `portée des zones (${fr(RAYON)} m)`], ['c-dir', 'convoyeurs directs'], ['c-rad', 'convoyeurs radioactifs'], ['c-cg', 'convoyeurs des gares'], ['c-gis', 'gisements'], ['c-fix', 'sites fixes'], ['c-mod', 'modules'], ...(g.rf.length ? [['c-rf', 'modules de carburant pour fusées']] : []), ['c-trs', 'trains (solides)'], ['c-trf', 'trains (fluides)'], ['c-zon', 'zones de gare'], ['c-mq', 'manques']];
+const CALQUES = [['c-fond', 'fond de carte'], ...(CO ? [['c-co', 'couloirs'], ['c-em', 'emprises']] : []), ...(RV ? [['c-voie', 'voies ferrées (double voie)']] : []), ...(PE ? [['c-tuy', 'tuyaux d\'eau'], ['c-seau', 'sources d\'eau']] : []), ['c-portee', `portée des zones (${fr(RAYON)} m)`], ['c-dir', 'convoyeurs directs'], ['c-rad', 'convoyeurs radioactifs'], ['c-cg', 'convoyeurs des gares'], ['c-gis', 'gisements'], ['c-fix', 'sites fixes'], ['c-mod', 'modules'], ...(g.rf.length ? [['c-rf', 'modules de carburant pour fusées']] : []), ['c-trs', 'trains (solides)'], ['c-trf', 'trains (fluides)'], ['c-zon', 'zones de gare'], ['c-mq', 'manques']];
 const nbL = C.chargements.length + C.dechargements.length;
-const optZ = [...ZA.values()].sort((u, v) => u.z - v.z).map((a) => `<option value="${a.z}">zone ${a.z} · ${pl(a.gares, 'gare')} · ${card(a.x, a.y)}</option>`).join('');
+const optZ = [...ZA.values()].sort((u, v) => u.z - v.z).map((a) => `<option value="${a.z}">zone ${a.z} · ${a.zonePole != null ? 'pôle de la zone ' + a.zonePole : pl(a.gares, 'gare')} · ${card(a.x, a.y)}</option>`).join('');
 const js = (o) => JSON.stringify(o).replace(/</g, '\\u003c');
 
 const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -293,13 +370,16 @@ h1{font-size:17px;margin:0 0 2px;font-weight:650}h1 .doux{font-size:13px;font-we
 .outils label{white-space:nowrap;cursor:pointer}
 .outils select,.outils button{background:var(--panneau);color:var(--texte);border:1px solid var(--trait);border-radius:5px;font:inherit;padding:2px 6px;cursor:pointer}
 .alerte{color:#ffb4a8;font-size:12.5px;margin:3px 0}
-main{flex:1;min-height:0;position:relative;overflow:hidden}
+main{flex:1 0 auto;min-height:max(60vh,320px);position:relative;overflow:hidden}
 #carte{width:100%;height:100%;display:block;background:#1b2633;cursor:grab;touch-action:none;user-select:none}
 #carte.glisse{cursor:grabbing}
 .cache{display:none}
 #carte line,#carte circle{vector-effect:non-scaling-stroke}
 .cr{stroke-width:2.6;stroke-opacity:.95;stroke-linecap:round}.ru{stroke:#7cff4f}.rb{stroke:#f5ff3d}.rd{stroke:#ff7a2f}
 .tu{stroke-opacity:.85;stroke-linecap:round}.pu{fill:#2fe0c0;fill-opacity:.7;stroke:#eafffa;stroke-width:1.2}.pu.plein{fill:#0f9e84;fill-opacity:.9}.se{fill:#4fb3ff;fill-opacity:.55;stroke:#d8f0ff;stroke-width:1.2}.se.plein{fill:#1f6fd1;fill-opacity:.85}
+#carte polyline,#carte rect.em{vector-effect:non-scaling-stroke}
+.co{fill:none;stroke:#ff8a1f;stroke-opacity:.95;stroke-linecap:round;stroke-linejoin:round}.co.col{stroke:#ffd23f}.coc{fill:none;stroke:#000;stroke-opacity:.65;stroke-linecap:round;stroke-linejoin:round}
+.em{fill:#ff8a1f;fill-opacity:.07;stroke:#ffb36b;stroke-width:1.6;stroke-dasharray:6 4}#c-em text{font-size:9px;font-weight:700;fill:#ffcf9e;text-anchor:middle;paint-order:stroke;stroke:#000;stroke-width:3px;pointer-events:none}
 .vf{stroke:#f4f1e8;stroke-opacity:.95;stroke-linecap:round}.vf.sat{stroke:#ff5a3c}.vfp{fill:#f4f1e8;stroke:#000;stroke-width:1}
 .cd{stroke:var(--dir);stroke-width:.7}.cg{stroke:var(--cg);stroke-width:.7}
 .q0{stroke-opacity:.18}.q1{stroke-opacity:.38}.q2{stroke-opacity:.6;stroke-width:1.1}
@@ -346,7 +426,7 @@ main{flex:1;min-height:0;position:relative;overflow:hidden}
 <h1>Carte du juge : plan ${esc(C.plan || NOM)} <span class="doux">${esc(dateTxt)} · ${esc(C.statut || '')} · portée des convoyeurs ${fr(RAYON)} m${esc(dec)}</span></h1>
 <div class="bilan"><span class="total">Transport : <b>${B0.transport != null ? Mp(B0.transport) : '—'}</b> points</span>${bilan}
 <span class="petit doux">borne ${B0.borne != null ? Mp(B0.borne) : '—'} · slope scaling ${B0.slopeScaling != null ? Mp(B0.slopeScaling) : '—'}</span></div>
-${PE ? `<div class="petit">Eau (modules à leur place) : ${fr(PE.total)} m³/min, ${fr(PE.extracteurs)} extracteurs à 250 % sur ${fr(PE.sources.length)} sources, ${fr(PE.liens.reduce((a, l) => a + l.tuyaux, 0))} tuyaux Mk2 (${fr(PE.km, 1)} km), ${fr(PE.pompes)} pompes${PE.manque > 0.5 ? ', manque ' + fr(PE.manque) + ' m³/min' : ''}</div>` : ''}${RV ? `<div class="petit">Réseau rationalisé : ${TD ? fr(TD.lignes.reduce((a, l) => a + l.x, 0)) + ' tournées de 4 pôles au plus, ' + fr(TD.gares) + ' gares · ' : ''}${fr(RV.aretes.length)} tronçons, ${fr(RV.km, 1)} km de double voie${TJ ? ` · <a href="tournees-${esc(NOM)}.html">tournées et quais de chaque gare</a>` : ''}</div>` : ''}<div class="petit doux">${fr(C.modules.length)} modules · ${fr(C.zones.length)} zones de gare · ${fr(P.size)} liaisons de train · ${fr(C.directs.length)} convoyeurs directs${g.rad.length ? ' (dont ' + g.rad.length + ' radioactifs : ' + Object.entries(radBilan).map(([i, o]) => (RAD_NOM[i] || i) + ' ' + o.n + ', ' + fr(Math.round(o.qm / Math.max(1e-9, o.q))) + ' m en moyenne, ' + fr(o.max) + ' m au plus').join(' ; ') + ')' : ''} · ${fr(nbL)} convoyeurs des gares · ${fr(C.manques.length)} manques</div>
+${CO && coBilan.n ? `<div class="petit">Couloirs : ${fr(coBilan.n)} tronçons, ${fr(coBilan.m / 1000, 1)} km, ${fr(coBilan.conv)} convoyeurs Mk6 et ${fr(coBilan.tuy)} tuyaux Mk2 au total des tronçons (calques « couloirs » et « emprises »)</div>` : ''}${PE ? `<div class="petit">Eau (modules à leur place) : ${fr(PE.total)} m³/min, ${fr(PE.extracteurs)} extracteurs à 250 % sur ${fr(PE.sources.length)} sources, ${fr(PE.liens.reduce((a, l) => a + l.tuyaux, 0))} tuyaux Mk2 (${fr(PE.km, 1)} km), ${fr(PE.pompes)} pompes${PE.manque > 0.5 ? ', manque ' + fr(PE.manque) + ' m³/min' : ''}</div>` : ''}${RV ? `<div class="petit">Réseau rationalisé : ${TD ? fr(TD.lignes.reduce((a, l) => a + l.x, 0)) + ' tournées de 4 pôles au plus, ' + fr(TD.gares) + ' gares · ' : ''}${fr(RV.aretes.length)} tronçons, ${fr(RV.km, 1)} km de double voie${TJ ? ` · <a href="tournees-${esc(NOM)}.html">tournées et quais de chaque gare</a>` : ''}</div>` : ''}<div class="petit doux">${fr(C.modules.length)} modules · ${fr(C.zones.length)} zones de gare · ${fr(P.size)} liaisons de train · ${fr(C.directs.length)} convoyeurs directs${g.rad.length ? ' (dont ' + g.rad.length + ' radioactifs : ' + Object.entries(radBilan).map(([i, o]) => (RAD_NOM[i] || i) + ' ' + o.n + ', ' + fr(Math.round(o.qm / Math.max(1e-9, o.q))) + ' m en moyenne, ' + fr(o.max) + ' m au plus').join(' ; ') + ')' : ''} · ${fr(nbL)} convoyeurs des gares · ${fr(C.manques.length)} manques</div>
 ${avert.length ? `<div class="alerte">⚠ ${avert.slice(0, 6).map(esc).join(' ; ')}${avert.length > 6 ? ` … (${avert.length} avertissements)` : ''}</div>` : ''}
 <div class="outils">${CALQUES.map(([id, lib]) => `<label><input type="checkbox"${RV && (id === 'c-trs' || id === 'c-trf') ? '' : ' checked'} data-c="${id}"> ${esc(lib)}</label>`).join('')}
 <select id="zsel"><option value="">mettre en avant une zone…</option>${optZ}</select><button id="tout" type="button">tout afficher</button></div>
@@ -367,6 +447,7 @@ ${RV ? `<g id="c-voie">${g.voie.join('')}</g>` : ''}
 <g id="c-trf">${g.trf.join('')}</g>
 <g id="c-rad">${g.rad.join('')}</g>
 ${PE ? `<g id="c-tuy">${g.tuy.join('')}</g><g id="c-seau">${g.seau.join('')}</g>` : ''}
+${CO ? `<g id="c-em">${g.em.join('')}</g><g id="c-co">${g.co.join('')}</g>` : ''}
 <g id="c-zon">${g.zon.join('')}</g>
 <g id="c-mq">${g.mq.join('')}</g>
 </svg>
@@ -376,7 +457,7 @@ ${PE ? `<g id="c-tuy">${g.tuy.join('')}</g><g id="c-seau">${g.seau.join('')}</g>
 <h3>Transport</h3><div class="l">
 <span><svg width="22" height="22"><circle cx="11" cy="11" r="9" fill="#11161d" stroke="#fff" stroke-width="2"/><text x="11" y="15" fill="#fff" font-size="11" font-weight="700" text-anchor="middle">3</text></svg>zone de gare (nombre de gares de 4 quais)</span>
 <span><svg width="22" height="22"><circle cx="11" cy="11" r="9" fill="#fff" fill-opacity=".05" stroke="#fff" stroke-opacity=".5" stroke-dasharray="3 3"/></svg>portée des convoyeurs (${fr(RAYON)} m)</span>
-${RV ? `<span><svg width="26" height="10"><line class="vf" x1="1" y1="5" x2="25" y2="5" stroke-width="4"/></svg>double voie (épaisseur = trains/min)</span>` : ''}${PE ? `<span>tuyaux d'eau (épaisseur = tuyaux Mk2) : ${[[0, 'à plat'], [30, 'jusqu\'à 50 m'], [80, '50 à 100 m'], [150, 'plus de 100 m à remonter']].map(([u, t]) => `<svg width="22" height="10"><line x1="1" y1="5" x2="21" y2="5" stroke="${colMontee(u)}" stroke-width="3"/></svg>${t}`).join(' ')}</span><span><svg width="22" height="22"><circle class="se" cx="11" cy="11" r="7"/></svg>source d'eau (taille = extracteurs ; foncée : prise en entier)</span><span><svg width="22" height="22"><polygon class="pu" points="11,3 19,11 11,19 3,11"/></svg>puits d'eau (pressuriseur à 250 %)</span>` : ''}<span>${trait('ts')}train, solides (épaisseur = wagons)</span><span>${trait('tf')}train, fluides</span>
+${CO ? `<span><svg width="26" height="10"><polyline class="coc" points="1,5 25,5" stroke-width="6"/><polyline class="co" points="1,5 25,5" stroke-width="4"/></svg>couloir (épaisseur = convoyeurs et tuyaux)</span><span><svg width="26" height="10"><polyline class="coc" points="1,5 25,5" stroke-width="6"/><polyline class="co col" points="1,5 25,5" stroke-width="4"/></svg>colonne d'intrants</span><span><svg width="22" height="16"><rect class="em" x="2" y="2" width="18" height="12"/></svg>emprise</span>` : ''}${RV ? `<span><svg width="26" height="10"><line class="vf" x1="1" y1="5" x2="25" y2="5" stroke-width="4"/></svg>double voie (épaisseur = trains/min)</span>` : ''}${PE ? `<span>tuyaux d'eau (épaisseur = tuyaux Mk2) : ${[[0, 'à plat'], [30, 'jusqu\'à 50 m'], [80, '50 à 100 m'], [150, 'plus de 100 m à remonter']].map(([u, t]) => `<svg width="22" height="10"><line x1="1" y1="5" x2="21" y2="5" stroke="${colMontee(u)}" stroke-width="3"/></svg>${t}`).join(' ')}</span><span><svg width="22" height="22"><circle class="se" cx="11" cy="11" r="7"/></svg>source d'eau (taille = extracteurs ; foncée : prise en entier)</span><span><svg width="22" height="22"><polygon class="pu" points="11,3 19,11 11,19 3,11"/></svg>puits d'eau (pressuriseur à 250 %)</span>` : ''}<span>${trait('ts')}train, solides (épaisseur = wagons)</span><span>${trait('tf')}train, fluides</span>
 <span>${trait('cd q2')}convoyeur direct</span>${g.rad.length ? `<span>${trait('cr ru')}uranium</span><span>${trait('cr rb')}barres d'uranium</span><span>${trait('cr rd')}déchets nucléaires</span>` : ''}<span>${trait('cg q2')}convoyeur vers ou depuis une gare</span>
 <span><svg width="22" height="22"><circle cx="11" cy="11" r="8" fill="none" stroke="#ff3b3b" stroke-width="2.6"/><circle cx="11" cy="11" r="2.4" fill="#ff3b3b" stroke="#fff"/></svg>manque</span>
 <span><svg width="22" height="22"><circle cx="11" cy="11" r="8" fill="#9dff00" fill-opacity=".3" stroke="#eaff9e" stroke-width="2"/></svg>site fixe</span>
@@ -397,7 +478,7 @@ document.querySelectorAll('.outils input[data-c]').forEach(i=>{const g=document.
 i.addEventListener('change',()=>{g.classList.toggle('cache',!i.checked);etat[i.dataset.c]=i.checked;try{localStorage.setItem(CLE,JSON.stringify(etat))}catch(e){}})});
 // vue : viewBox au rapport de la fenetre, zoom autour du curseur
 let vb=BASE.slice();const set=()=>svg.setAttribute('viewBox',vb.map(v=>v.toFixed(1)).join(' '));
-const ar=()=>{const r=svg.getBoundingClientRect();return r.width?r.height/r.width:1};
+const ar=()=>{const r=svg.getBoundingClientRect();return r.width&&r.height?r.height/r.width:1};
 const maxW=()=>Math.max(BASE[2],BASE[3]/ar())*1.3;
 function ensemble(){const a=ar();let w=BASE[2],h=w*a;if(h<BASE[3]){h=BASE[3];w=h/a}vb=[BASE[0]+(BASE[2]-w)/2,BASE[1]+(BASE[3]-h)/2,w,h];set()}
 function zoom(k,fx,fy){const nw=Math.min(maxW(),Math.max(40,vb[2]*k)),nh=nw*ar();vb=[vb[0]+(vb[2]-nw)*fx,vb[1]+(vb[3]-nh)*fy,nw,nh];set()}
@@ -433,6 +514,6 @@ const sortie = OUT + 'juge-carte-' + NOM + '.html';
 fs.writeFileSync(sortie, html);
 console.log('ecrit', sortie, '(' + Math.round(html.length / 1024) + ' ko)');
 console.log('modules', C.modules.length, '| gisements', C.gisements.length, '| sites fixes', C.fixes.length, '| zones', C.zones.length, '| liaisons', P.size, '(solides', g.trs.length, ', fluides', g.trf.length + ')', '| convoyeurs directs', g.dir.length, '| convoyeurs des gares', g.cg.length, '| manques', g.mq.length);
-console.log('gares', totG, '(bilan', B0.gares + ') | wagons', totW, '(bilan', B0.wagons + ')');
+console.log('gares', totG, TD ? '(tournees ' + TD.gares + ', juge ' + B0.gares + ')' : '(bilan ' + B0.gares + ')', '| wagons', totW, '(bilan', B0.wagons + ')');
 for (const a of avert) console.log('attention :', a);
 console.log('page : http://127.0.0.1:8770/juge-carte-' + NOM + '.html');

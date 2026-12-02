@@ -113,7 +113,18 @@ for (const n of J('carte-sites.json').sites.flatMap((s) => s.noeuds)) GIS.push({
 const FIXES = [];
 const PROD = Function('arg', '"use strict"; return (' + tpm.slice(tpm.indexOf('const PROD = {') + 13, tpm.indexOf('\n};', tpm.indexOf('const PROD = {')) + 2) + ');')((n, d) => d);
 const N_ACIDE = +tpm.match(/const N_PAR_ACIDE = (\d+)/)[1];
-const intrants = (par, n) => { const d = {}; for (const [k, v] of Object.entries(par)) { const i = k === 'Acide' ? 'Nitrogen' : k; d[i] = (d[i] || 0) + v * n * (k === 'Acide' ? N_ACIDE : 1); } return d; };
+// acide nitrique fait dans un module (carburant pour fusees, nucleaire d'un bloc) : son azote (N_PAR_ACIDE par acide) ET son
+// minerai de fer (plaques faites sur place, H.FER_PAR_PLAQUE par plaque, 1 plaque pour 3 acides : recette Nitric Acid,
+// 12 azote + 3 eau + 1 plaque -> 3 acide). Avant le 22/11/2026 le fer etait oublie (utilisateur : « comment ca se fait que
+// le plan ne donne pas de source ? », « le module acide doit utiliser le minerai de fer en intrant »). Eau : passe de l'eau.
+const FER_ACIDE = H.FER_PAR_PLAQUE / 3;
+const intrants = (par, n) => {
+  const d = {}, plus = (i, q) => { d[i] = (d[i] || 0) + q; };
+  for (const [k, v] of Object.entries(par)) {
+    if (k === 'Acide') { plus('Nitrogen', v * n * N_ACIDE); plus('Iron', v * n * FER_ACIDE); } else plus(k, v * n);
+  }
+  return d;
+};
 const pm = J('passe-modules.json');
 // nucleaire : intrants par module (passe-modules.js) + livraisons du plan au prorata des modules : barres EM, oscillateurs, rotors
 // (BESOIN_NUKE de passe4.js), lingots de caterium (LCA_NK de passe3.js), dissipateurs (BESOIN.nuke de passe-alu.js), poutres
@@ -152,10 +163,12 @@ const recette = (nom, q, m) => { const n = q / m, k = Math.ceil(n - 1e-4), r = M
 // librement ; sortie principale le carburant pour fusees (brule sur place par ses generateurs) ; coproduits charbon compacte et
 // caoutchouc : la resine est transformee sur place (raffineries de caoutchouc residuel, comme le faisait le plan sur le site du
 // carburant) ; l'acide nitrique est fait sur place depuis l'azote (N_PAR_ACIDE azote par acide). Eau non modelisee.
+// Machines (25/11/2026) : deduites des debits du demi-module et des recettes du jeu par machines-carburant.js (avant : seules
+// les raffineries de caoutchouc residuel etaient comptees, le reste du demi-module etait « non releve »).
 {
-  const u = PROD.RF.unite, rr = recette('raffineries de caoutchouc residuel', PROD.RF.sorties.resine / 2, PET.mach.kr);
+  const u = PROD.RF.unite;
   const par = {}; for (const [i, q] of Object.entries(intrants(PROD.RF.par, 1))) par[i] = q / u;
-  DEF['carb|rf'] = { id: 'rf', nom: 'carburant pour fusees', sortie: 'rf', par, coproduits: { cc: PROD.RF.sorties.cc / u, cao: PROD.RF.sorties.resine / 2 / u }, module: u, machines: 'demi-module de carburant (machines non relevees) + ' + rr.txt, passe: 'carburant' };
+  DEF['carb|rf'] = { id: 'rf', nom: 'carburant pour fusees', sortie: 'rf', par, coproduits: { cc: PROD.RF.sorties.cc / u, cao: PROD.RF.sorties.resine / 2 / u }, module: u, machines: require(S + 'machines-carburant.js').composition(PROD.RF).libelle, passe: 'carburant' };
   for (const g of pm.carburant) ajoute('carb|rf', g, g.modules, u * g.modules);
 }
 
@@ -221,8 +234,7 @@ if (SEPARE) {
     par: { dn: DN / BPU, nit: ACIDE / BPU, Sulfur: 108 / BPU, RawQuartz: 77.1 / BPU, Stone: 452.6 / BPU, em: 10.8 / BPU, ds: 18 / BPU, pmo: 32.4 / BPU },
     machines: '8 melangeurs + 4 accelerateurs + 12 assembleuses + 8 faconneuses + 3 raffineries d\'acide sulfurique + 3 raffineries de beton + 4 assembleuses de silice' };
   for (const k of ['nuke|combustible', 'nuke|retraitement']) ajType(DEF[k], k);
-  const cleNit = Object.keys(TYPES).find((k) => TYPES[k].sortie === 'nit'), clePla = Object.keys(TYPES).find((k) => TYPES[k].sortie === 'pla');
-  let plaques = 0;
+  const cleNit = Object.keys(TYPES).find((k) => TYPES[k].sortie === 'nit');
   for (const f of FIXES) {
     if (f.nom !== 'nucleaire') continue;
     const m = f.modules;
@@ -231,13 +243,9 @@ if (SEPARE) {
     // acide nitrique du retraitement : modules d'acide du plan, au pied du site dans le plan de reference
     const n = Math.ceil(ACIDE * m / TYPES[cleNit].module - 1e-9);
     for (let k = 0; k < n; k++) EXEMPLAIRES.push({ type: cleNit, x: f.x, y: f.y, debit: ACIDE * m / n });
-    plaques += ACIDE * m * TYPES[cleNit].par.pla;
   }
-  // plaques de fer de cet acide : un module de plaques de plus (au premier site de deux modules)
-  const g = FIXES.find((f) => f.nom === 'nucleaire' && f.modules > 1) || FIXES[0];
-  const np = Math.ceil(plaques / TYPES[clePla].module - 1e-9);
-  for (let k = 0; k < np; k++) EXEMPLAIRES.push({ type: clePla, x: g.x, y: g.y, debit: plaques / np });
-  console.log('nucleaire separe : combustible et retraitement', FIXES.reduce((a, f) => a + (f.nom === 'nucleaire' ? f.modules : 0), 0), 'modules chacun | acide nitrique', EXEMPLAIRES.filter((e) => e.type === cleNit).length, 'modules en tout | plaques de fer +', Math.round(plaques), '/min (' + np + ' module)');
+  // (jusqu'au 22/11/2026 : un module de plaques de plus pour cet acide ; les modules d'acide prennent maintenant du minerai)
+  console.log('nucleaire separe : combustible et retraitement', FIXES.reduce((a, f) => a + (f.nom === 'nucleaire' ? f.modules : 0), 0), 'modules chacun | acide nitrique', EXEMPLAIRES.filter((e) => e.type === cleNit).length, 'modules en tout');
 }
 
 // --- controle des bilans : offre (gisements + sorties des modules + complexes) et demande (intrants) ; modules facultatifs

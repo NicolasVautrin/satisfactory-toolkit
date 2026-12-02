@@ -35,7 +35,15 @@ for k, p in enumerate(P):
         v = m.NewBoolVar(''); xs.append((c, v))
         (charge if p['sens'] == 'L' else decharge).setdefault((c['z'], p['i']), []).append((p['a'], v))
     m.AddExactlyOne([v for _, v in xs]); X.append(xs)
-items = sorted(set(i for (_, i) in charge) & set(i for (_, i) in decharge))
+# sans croisement (juge.js --croisement 0 ; utilisateur, 23/11/2026) : une zone charge OU decharge un objet, jamais les deux ;
+# role[(z, i)] vrai = chargement
+ROLE = {}
+if D.get('sansCroisement'):
+    for key in sorted(set(charge) & set(decharge)):
+        r = m.NewBoolVar(''); ROLE[key] = r
+        for _, v in charge[key]: m.AddImplication(v, r)
+        for _, v in decharge[key]: m.AddImplication(v, r.Not())
+items =sorted(set(i for (_, i) in charge) & set(i for (_, i) in decharge))
 Y, UBY = {}, {}
 for i in items:
     LZ = sorted(set(z for (z, ii) in charge if ii == i)); UZ = sorted(set(z for (z, ii) in decharge if ii == i))
@@ -59,7 +67,7 @@ for z, ws in quaisZ.items(): G[z] = m.NewIntVar(0, 400, ''); m.Add(sum(ws) <= 4 
 ctr = lambda a, b: int(round(D['train'] * dm(a, b) / UN))
 obj = sum(c['cout'] * v for xs in X for c, v in xs) + D['quai'] * sum(W.values()) + D['gare'] * sum(G.values()) + sum(ctr(a, b) * y for (a, b, i), y in Y.items())
 m.Minimize(obj)
-print('morceaux', len(P), '| choix', sum(len(x) for x in X), '| flux entre zones', len(Y), '| wagons possibles', len(W), '| zones', len(G), '| graine', graine, flush=True)
+print('morceaux', len(P), '| choix', sum(len(x) for x in X), '| flux entre zones', len(Y), '| wagons possibles', len(W), '| zones', len(G), '| graine', graine, '| roles (sans croisement)', len(ROLE), flush=True)
 
 # --- depart (construit par juge.js) et son controle
 dep = {(o['a'], o['b'], o['i']): o['y'] for o in D['odDepart']}
@@ -79,6 +87,9 @@ for (z, i), q in hU.items():
     if s_ != q: viol.append(('dechargement', (z, i), s_ - q))
 for k, p in enumerate(P):
     if hx[k] not in [c['z'] for c in p['cand']]: viol.append(('zone hors portee', k, hx[k]))
+if D.get('sansCroisement'):
+    for key in hL:
+        if key in hU: viol.append(('croisement', key, min(hL[key], hU[key])))
 hW = {key: -(-sum(coef[i] * dep.get((key[0], key[1], i), 0) for i, _ in L) // ECH) for key, L in parPaire.items()}
 hQ = {}
 for (a, b, k), w in hW.items(): hQ[a] = hQ.get(a, 0) + w; hQ[b] = hQ.get(b, 0) + w
@@ -92,6 +103,7 @@ for k, xs in enumerate(X):
 for key, y in Y.items(): m.AddHint(y, dep.get(key, 0))
 for key, w in W.items(): m.AddHint(w, hW[key])
 for z, g in G.items(): m.AddHint(g, hG[z])
+for key, r in ROLE.items(): m.AddHint(r, 1 if key in hL else 0)
 
 detail = open(sortie + '.detail.log', 'w', encoding='utf-8')
 def journal(l):

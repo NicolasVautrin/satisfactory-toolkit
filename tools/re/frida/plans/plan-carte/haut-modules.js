@@ -5,13 +5,17 @@
 // (calcule par niveaux()). Objets : ids des passes 1-4 (tuy, pla, pcb...) + ressources brutes (Iron, Oil...) + nouveaux.
 'use strict';
 const FER_PAR_FIL = (12.5 / 22.5) * (35 / 65); // minerai de fer par fil : Iron Wire (12,5 lingots -> 22,5 fil), Pure Iron Ingot (35 -> 65)
+// minerai de fer par plaque : Iron Plate (3 lingots -> 2 plaques), Pure Iron Ingot (35 -> 65). L'acide nitrique prend son
+// fer en minerai et fait ses plaques sur place (utilisateur, 22/11/2026 : « le module acide doit utiliser le minerai de fer
+// en intrant » ; il prenait des plaques venues des modules de plaques)
+const FER_PAR_PLAQUE = 1.5 * (35 / 65);
 const MODULES = [
   // --- niveau 1 : ressources libres et reserves des passes 1 a 4
   { id: 'rsam', sort: 'rsam', nom: 'SAM reanimee', par: { SAM: 4 }, module: 180, machines: '6 constructeurs' },
   { id: 'coke', sort: 'coke', nom: 'coke de petrole', par: { Oil: 0.25 }, module: 360, machines: '3 raffineries de residu lourd + 3 de coke (resine au broyeur)' },
   { id: 'ptf', sort: 'ptf', nom: 'turbocarburant emballe', par: { Oil: 0.75, Sulfur: 0.5, can: 1 }, module: 120, machines: '6 emballeuses + 3 melangeurs turbo + 1 de carburant dilue + 3 raffineries de residu + 1 de coke (resine au broyeur)' },
   { id: 'fuel', sort: 'fuel', nom: 'carburant', par: { Oil: 0.375 }, module: 100, machines: '1 melangeur de carburant dilue + 2 raffineries de residu (resine au broyeur)' },
-  { id: 'nit', sort: 'nit', nom: 'acide nitrique', par: { Nitrogen: 4, pla: 1 / 3 }, module: 90, machines: '3 melangeurs' },
+  { id: 'nit', sort: 'nit', nom: 'acide nitrique', par: { Nitrogen: 4, Iron: FER_PAR_PLAQUE / 3 }, module: 90, machines: '3 melangeurs + 2 constructeurs de plaques + 1 raffinerie de lingots purs' },
   { id: 'mel', sort: 'mot', nom: 'moteurs electriques', par: { em: 0.5, rot: 1 }, module: 45, machines: '6 assembleuses' },
   { id: 'orc', sort: 'ord', nom: 'ordinateurs a cristaux', par: { pcb: 1.5, osc: 0.5 }, module: 20, machines: '6 assembleuses' },
   { id: 'bat', sort: 'bat', nom: 'batteries', par: { Sulfur: 1.5, alc: 1.75, plas: 2, Iron: 3 * FER_PAR_FIL }, module: 180, machines: '6 faconneuses + 24 constructeurs de fil + 5 raffineries de lingots purs' },
@@ -80,5 +84,5 @@ function niveaux() {
   for (const m of MODULES) m.niveau = nivM(m);
   return MODULES;
 }
-module.exports = { MODULES: niveaux(), OBJETS, PILES_HAUT, FER_PAR_FIL };
+module.exports = { MODULES: niveaux(), OBJETS, PILES_HAUT, FER_PAR_FIL, FER_PAR_PLAQUE };
 if (require.main === module) for (const m of MODULES) console.log(m.niveau, m.id.padEnd(5), m.nom, JSON.stringify(m.par));

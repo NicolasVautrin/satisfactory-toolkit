@@ -1,0 +1,18 @@
+{
+ "_note": "Gisements deja raccordes en jeu, reserves a un site central epingle (sites.js --sources). Cle = id du site central (rf-<nom de l'epingle>). Petrole des tours de carburant poses le 26/11/2026 : tour de 7 (fusee-tour7-intrants.js : colonnes A et B de la grotte, pompe S203 E170), tour de 8 (fusee-tour8-intrants.js : 3 puits sous la tour, satellites 45 46 47 49 50 du puits BP_FrackingCore7).",
+ "rf-tour de 7": [
+  { "res": "Oil", "nom": "S188 E182 (colonne A de la grotte)", "x": 182116, "y": 188397 },
+  { "res": "Oil", "nom": "S191 E185 (colonne B de la grotte)", "x": 184783, "y": 191090 },
+  { "res": "Oil", "nom": "S203 E170 (pompe neuve)", "x": 169717, "y": 203386 }
+ ],
+ "rf-tour de 8": [
+  { "res": "Oil", "nom": "S206 E178 (sous la tour)", "x": 178265, "y": 206096 },
+  { "res": "Oil", "nom": "S214 E185 (sous la tour)", "x": 185124, "y": 214442 },
+  { "res": "Oil", "nom": "S217 E184 (sous la tour)", "x": 184227, "y": 217102 },
+  { "res": "Oil", "nom": "BP_FrackingSatellite45", "x": 267123, "y": 115156 },
+  { "res": "Oil", "nom": "BP_FrackingSatellite46", "x": 264052, "y": 112281 },
+  { "res": "Oil", "nom": "BP_FrackingSatellite47", "x": 264231, "y": 114518 },
+  { "res": "Oil", "nom": "BP_FrackingSatellite49", "x": 269500, "y": 115588 },
+  { "res": "Oil", "nom": "BP_FrackingSatellite50", "x": 267439, "y": 110349 }
+ ]
+}

@@ -14,6 +14,7 @@
 // de 3 poles au plus, (d) de 4 poles au plus, (e) et (f) : les memes avec correspondances. Cout : GARE par gare + KM par
 // km de ligne (cycle) + RELAIS ; HiGHS natif.
 //   node tournees.js <R> [--gare 3000000] [--km 100000] [--relais 1000000] [--detour 1.5] [--temps 120] [--sans-relais]
+//                        [--cpsat <s>] [--depart <nom>]
 'use strict';
 const fs = require('fs');
 const { spawnSync } = require('child_process');
@@ -38,7 +39,16 @@ const { paires } = J('gares-plan-' + R + '.json');
 // tournee. Fluide = marque « fluide » du registre (juge-tournees.js), sinon nom connu.
 const NOMS_FLUIDES = new Set(['azote', 'petrole', 'pétrole', 'carburant', 'acide nitrique', 'acide sulfurique', 'eau', 'carburant pour fusees', 'carburant ionise', 'gaz azote']);
 // poles de gare actifs et flux (objet, origine -> destination, quais, debit)
-const hubs = []; const hub = (p) => { let h = hubs.findIndex((q) => Math.hypot(q.x - p.x, q.y - p.y) < 50000); if (h < 0) { hubs.push({ x: p.x, y: p.y }); h = hubs.length - 1; } return h; };
+// --depart <nom> (22/11/2026) : solution de depart prise dans tournees-<nom>.json (meme regle), pour reprendre une solution
+// apres un changement du modele (rangs exacts : la tournee qui ne tient plus est reparee par le solveur)
+const DEPART = (() => { const i = process.argv.indexOf('--depart'); return i < 0 ? null : J('tournees-' + process.argv[i + 1] + '.json'); })();
+// Point representatif d'un pole = la premiere zone rencontree dans le registre : il depend de l'ordre des paires, donc des
+// flux. Sur up-ns1c-cj (23/11/2026, memes zones que up-ns1c), trois poles avaient ainsi bouge de ~400 m, et le reseau
+// (reseau-voie.js) en tirait de faux changements aux noeuds deja construits. Avec --depart, les poles du depart qui ont encore
+// une zone a moins de 500 m sont crees d'abord, a leur point et dans leur ordre : memes poles, memes numeros.
+const hubs = [];
+if (DEPART) { const pts = paires.flatMap((p) => [p.a, p.b]); for (const q of DEPART.hubs) if (pts.some((p) => Math.hypot(q.x - p.x, q.y - p.y) < 50000)) hubs.push({ x: q.x, y: q.y }); }
+const hub = (p) => { let h = hubs.findIndex((q) => Math.hypot(q.x - p.x, q.y - p.y) < 50000); if (h < 0) { hubs.push({ x: p.x, y: p.y }); h = hubs.length - 1; } return h; };
 const flux = [];
 let internes = 0;
 for (const p of paires) for (const it of p.items) {
@@ -138,26 +148,57 @@ function resoudre(nom, K, mixte, relais, depart) {
   if (ELAGUE) console.log('candidates elaguees (boucles de flux disjoints, equivalentes a des navettes) :', elagues, '| restent', C.length);
   const rv = (r, i) => 'r_' + r.f.k + '_' + i;
   // solution de depart (regle sans correspondances, meme K) : memes lignes, flux en direct
-  let fichierDepart = null;
+  let fichierDepart = null, cols = null;
   if (depart) {
-    const cols = {};
-    C.forEach((c, t) => { const x = depart.x.get(cle(c)); if (x) cols['x_' + t] = x; for (const s of c.servis) { const w = depart.w.get(cle(c) + '#' + cleJ(s.j)); if (w) cols['w_' + t + '_' + s.j.k] = w; } });
+    cols = {};
+    const repris = new Set();
+    C.forEach((c, t) => { const x = depart.x.get(cle(c)); if (x) cols['x_' + t] = x; for (const s of c.servis) { const w = depart.w.get(cle(c) + '#' + cleJ(s.j)); if (w) { cols['w_' + t + '_' + s.j.k] = w; repris.add(cle(c) + '#' + cleJ(s.j)); } } });
     for (const r of RT) cols[rv(r, 0)] = r.f.quais;
-    fichierDepart = S + 'tournees-depart.json'; fs.writeFileSync(fichierDepart, JSON.stringify(cols));
+    // repli par trajet (23/11/2026, plan up-ns1c-cj : memes trajets et memes wagons que up-ns1c, mais le contenu des wagons
+    // partages a change, donc leur nom) : un wagon de solides du depart dont le nom n'existe plus est repris, sur sa ligne,
+    // par un wagon de solides du meme trajet encore sans ligne (partages avec partages d'abord, pour garder les trieurs)
+    if (depart.t) {
+      const ligne = new Map(C.map((c, t) => [cle(c), t])), quais = new Map();
+      for (const r of RT) quais.set(r.rs[0].j[0], (quais.get(r.rs[0].j[0]) || 0) + r.f.quais);
+      const poses = new Map(); for (const [v, w] of Object.entries(cols)) if (v[0] === 'w') { const k = +v.split('_')[2]; poses.set(k, (poses.get(k) || 0) + w); }
+      const trajets = new Map(); for (const u of depart.t) { if (u.fluide || repris.has(u.ligne + '#' + u.trajet + '|' + u.item)) continue; if (!trajets.has(u.trajet)) trajets.set(u.trajet, []); for (let n = 0; n < u.w; n++) trajets.get(u.trajet).push(u); }
+      let n = 0, perdus = 0;
+      for (const [trajet, us] of trajets) {
+        const besoin = []; for (const j of jambes) if (!j.fluide && j.o + '>' + j.d === trajet) for (let q = poses.get(j.k) || 0; q < (quais.get(j) || 0); q++) besoin.push(j);
+        us.sort((a, b) => b.mixte - a.mixte); besoin.sort((a, b) => (b.objets ? 1 : 0) - (a.objets ? 1 : 0));
+        us.forEach((u, i) => { const t = ligne.get(u.ligne), j = besoin[i]; if (t == null || !j) { perdus++; return; } const v = 'w_' + t + '_' + j.k; cols[v] = (cols[v] || 0) + 1; n++; });
+      }
+      console.log('depart : wagons repris par leur trajet (contenu change) :', n, perdus ? '| sans equivalent : ' + perdus : '');
+    }
   }
   const L = ['Minimize', ' obj:' + C.map((c, t) => T(GARE * c.cyc.length + KM * c.km, 'x_' + t)).join('') + (relais ? RT.flatMap((r) => r.rs.filter((x) => x.via != null).map((x) => T(RELAIS, rv(r, x.i)))).join('') : ''), 'Subject To'];
-  // rangs par sorte de wagon : solides (partageables d'un troncon a l'autre) et un rang par fluide ; une seule sorte sur la
-  // ligne : 4 wagons par train, comme avant ; sinon rangs g_<ligne>_<sorte>, 4 par train en tout
-  const sorte = (j) => (j.fluide ? 'f' + j.item : 's'), rangs = [];
+  // RANGS (utilisateur, 22/11/2026 : « plafonne a 4 wagons et cherche l'ordre des wagons ») : 4 rangs par train, compte
+  // exact. Deux troncons ne partagent un rang que s'ils sont de la meme sorte (solides, ou le meme fluide) et n'ont aucun
+  // arret en commun (depart et arrivee compris). Un troncon couvre au moins 2 arrets : un rang en porte 2 au plus, et
+  // seulement sur une tournee de 4 arrets (deux troncons d'un arret au suivant, sur les deux moities du cycle). Rangs d'une
+  // ligne = wagons - partages (paires p, chaque wagon dans une paire au plus). L'ancienne borne (wagons presents a chaque
+  // arret <= 4 par train) laissait passer des troncons qui se chevauchent deux a deux en cercle : la tournee 2 du plan
+  // up-ns1c (acide nitrique, moteurs, cristaux, generateurs, fusees) demandait 5 rangs.
+  const sorte = (j) => (j.fluide ? 'f' + j.item : 's'), partages = [];
   C.forEach((c, t) => {
-    const ss = [...new Set(c.servis.map((s) => sorte(s.j)))];
-    const rv_ = (x) => 'g_' + t + '_' + ss.indexOf(x);
-    for (let i = 0; i < c.cyc.length; i++) for (const x of ss) {
-      const sv = c.servis.filter((s) => s.occ.includes(i) && sorte(s.j) === x);
-      if (sv.length) L.push(' o_' + t + '_' + i + '_' + ss.indexOf(x) + ':' + sv.map((s) => T(1, 'w_' + t + '_' + s.j.k)).join('') + (ss.length === 1 ? T(-4, 'x_' + t) : T(-1, rv_(x))) + ' <= 0');
+    const pp = [];
+    if (c.cyc.length === 4) for (const a of c.servis) for (const b of c.servis) if (a.j.k < b.j.k && a.occ.length === 2 && b.occ.length === 2 && sorte(a.j) === sorte(b.j) && !a.occ.some((i) => b.occ.includes(i))) pp.push([a, b]);
+    const pv = (p) => 'p_' + t + '_' + p[0].j.k + '_' + p[1].j.k;
+    L.push(' r_' + t + ':' + c.servis.map((s) => T(1, 'w_' + t + '_' + s.j.k)).join('') + pp.map((p) => T(-1, pv(p))).join('') + T(-4, 'x_' + t) + ' <= 0');
+    for (const s of c.servis) { const q = pp.filter((p) => p.includes(s)); if (q.length) L.push(' m_' + t + '_' + s.j.k + ':' + q.map((p) => T(1, pv(p))).join('') + T(-1, 'w_' + t + '_' + s.j.k) + ' <= 0'); }
+    for (const p of pp) partages.push(pv(p));
+    // TRIEURS (utilisateur, 22/11/2026 : « je crois que 2 trieurs tiennent pas sur 2 quais voisins ») : un trieur (quai qui
+    // decharge un wagon partage) remplit la voie de son quai (broyeur de 16 m sous les conteneurs, sur 16 m de voie ; tetes
+    // de ligne en colonnes jusqu'a 24 m et plus) : jamais deux trieurs sur des quais voisins, donc 2 au plus par gare de 4
+    // quais (quais 1 et 3, 1 et 4, 2 et 4). L'ordre des wagons qui les separe a chaque gare : ordre-wagons.js.
+    for (let i = 0; i < c.cyc.length; i++) {
+      const sv = c.servis.filter((s) => s.j.objets && s.j.objets.length >= 2 && s.occ[s.occ.length - 1] === i);
+      if (sv.length) L.push(' tr_' + t + '_' + i + ':' + sv.map((s) => T(1, 'w_' + t + '_' + s.j.k)).join('') + T(-2, 'x_' + t) + ' <= 0');
     }
-    if (ss.length > 1) { L.push(' r_' + t + ':' + ss.map((x) => T(1, rv_(x))).join('') + T(-4, 'x_' + t) + ' <= 0'); for (const x of ss) rangs.push(rv_(x)); }
+    // depart : partages pris dans l'ordre parmi les wagons de la solution de depart (wagons pas encore apparies)
+    if (cols) { const reste = new Map(c.servis.map((s) => [s, cols['w_' + t + '_' + s.j.k] || 0])); for (const p of pp) { const n = Math.min(reste.get(p[0]), reste.get(p[1])); if (n > 0) { cols[pv(p)] = n; reste.set(p[0], reste.get(p[0]) - n); reste.set(p[1], reste.get(p[1]) - n); } } }
   });
+  if (cols) { fichierDepart = S + 'tournees-depart.json'; fs.writeFileSync(fichierDepart, JSON.stringify(cols)); }
   // chaque jambe : wagons des lignes >= wagons des routes qui l'empruntent ; chaque flux : ses quais repartis sur ses routes
   for (const j of jambes) {
     const ws = C.flatMap((c, t) => (c.servis.some((s) => s.j === j) ? ['w_' + t + '_' + j.k] : []));
@@ -168,9 +209,9 @@ function resoudre(nom, K, mixte, relais, depart) {
   // ajout ligne a ligne : L.push(...tableau) depasse la pile d'appel a 105 000 candidates (tournees de 5 arrets, 19/11)
   const ajoute = (...tabs) => { for (const tab of tabs) for (const x of tab) L.push(x); };
   L.push('Bounds');
-  ajoute(C.map((c, t) => ' 0 <= x_' + t + ' <= 10'), C.flatMap((c, t) => c.servis.map((s) => ' 0 <= w_' + t + '_' + s.j.k + ' <= 16')), RT.flatMap((r) => r.rs.map((x) => ' 0 <= ' + rv(r, x.i) + ' <= 16')), rangs.map((g) => ' 0 <= ' + g + ' <= 40'));
+  ajoute(C.map((c, t) => ' 0 <= x_' + t + ' <= 10'), C.flatMap((c, t) => c.servis.map((s) => ' 0 <= w_' + t + '_' + s.j.k + ' <= 16')), RT.flatMap((r) => r.rs.map((x) => ' 0 <= ' + rv(r, x.i) + ' <= 16')), partages.map((p) => ' 0 <= ' + p + ' <= 16'));
   L.push('General');
-  ajoute(C.map((c, t) => ' x_' + t), C.flatMap((c, t) => c.servis.map((s) => ' w_' + t + '_' + s.j.k)), RT.flatMap((r) => r.rs.map((x) => ' ' + rv(r, x.i))), rangs.map((g) => ' ' + g));
+  ajoute(C.map((c, t) => ' x_' + t), C.flatMap((c, t) => c.servis.map((s) => ' w_' + t + '_' + s.j.k)), RT.flatMap((r) => r.rs.map((x) => ' ' + rv(r, x.i))), partages.map((p) => ' ' + p));
   L.push('End');
   fs.writeFileSync(S + 'tournees.lp', L.join('\n'));
   // --cpsat <s> (utilisateur, 20/11/2026 : « est ce que CP-SAT serait meilleur sur ce genre de pb ? ») : CP-SAT au lieu de
@@ -179,7 +220,7 @@ function resoudre(nom, K, mixte, relais, depart) {
   // gagne. cpsat_tournees.py ecrit tournees-sol.json au meme format ; lance sans -I (dateutil dans le site utilisateur)
   const CPSAT = arg('cpsat', 0);
   const run = CPSAT > 0
-    ? spawnSync('python', [S + 'cpsat_tournees.py', S + 'tournees.lp', S + 'tournees-sol.json', String(CPSAT), '16'], { encoding: 'utf8', maxBuffer: 1 << 28 })
+    ? spawnSync('python', [S + 'cpsat_tournees.py', S + 'tournees.lp', S + 'tournees-sol.json', String(CPSAT), '16', ...(fichierDepart ? [fichierDepart] : [])], { encoding: 'utf8', maxBuffer: 1 << 28 })
     : spawnSync('python', ['-I', S + 'resoudre_lp.py', S + 'tournees.lp', S + 'tournees-sol.json', String(TEMPS), '0.01', ...(fichierDepart ? [fichierDepart] : [])], { encoding: 'utf8', maxBuffer: 1 << 26 });
   if (CPSAT > 0) fs.writeFileSync(S + 'tournees-cpsat.log', (run.stdout || '') + (run.stderr || ''));
   if (run.status !== 0) throw new Error(run.stderr);
@@ -199,6 +240,21 @@ const sansRelais = process.argv.includes('--sans-relais');
 const REGLES = { a: ['(a) couples a sens unique', 2, false, false], b: ['(b) couples en mode mixte', 2, true, false], c: ['(c) tournees de 3 poles au plus', 3, true, false], d: ['(d) tournees de 4 poles au plus', 4, true, false], e: ['(e) 3 poles + correspondances', 3, true, true], f: ['(f) 4 poles + correspondances', 4, true, true], g: ['(g) navettes + correspondances', 2, true, true] };
 // (e) part de (c), (f) part de (d) : memes tournees, flux en direct ; le solveur ne peut que faire mieux
 const res = []; const par = {};
+// --depart <nom> : voir plus haut (DEPART)
+const departDe = (nom) => {
+  const r = DEPART && DEPART.res.find((x) => x.nom === nom);
+  if (!r) return null;
+  // poles du depart reconnus a leur position (leur numero suit l'ordre des paires du registre, qui peut changer d'un plan a
+  // l'autre) ; cycle ecrit comme les candidates : plus petit numero en tete, meme sens
+  const H = DEPART.hubs.map((p) => hubs.findIndex((q) => Math.hypot(q.x - p.x, q.y - p.y) < 50000));
+  const cyc = (c) => { const m = c.map((h) => H[h]), i = m.indexOf(Math.min(...m)); return [...m.slice(i), ...m.slice(0, i)].join('-'); };
+  const L = r.lignes.filter((l) => l.cyc.every((h) => H[h] >= 0));
+  if (L.length < r.lignes.length) console.log('depart :', r.lignes.length - L.length, 'tournees ecartees (pole absent de ce plan)');
+  return {
+    x: new Map(L.map((l) => [cyc(l.cyc), l.x])), w: new Map(L.flatMap((l) => l.w.map((x) => [cyc(l.cyc) + '#' + H[x.o] + '>' + H[x.d] + '|' + x.item, x.w]))),
+    t: L.flatMap((l) => l.w.map((x) => ({ ligne: cyc(l.cyc), trajet: H[x.o] + '>' + H[x.d], item: x.item, w: x.w, fluide: !!x.fluide, mixte: x.objets ? 1 : 0 }))),
+  };
+};
 // --compter : nombre de tournees candidates par regle, sans resoudre (taille du modele avant de lancer)
 if (process.argv.includes('--compter')) { for (const c of SCEN) if (REGLES[c]) { const { jambes } = routes(REGLES[c][3]); console.log(REGLES[c][0], ':', candidats(REGLES[c][1], REGLES[c][2], jambes).length, 'candidates'); } process.exit(0); }
 for (const c of SCEN) {
@@ -207,7 +263,7 @@ for (const c of SCEN) {
   // 15 min) puis abandonnees (utilisateur : « on laisse tomber les tournees a 5 arrets »)
   const base = { e: 'c', f: 'd', g: 'b' }[c];
   if (base && !par[base]) par[base] = resoudre(...REGLES[base]);
-  const r = resoudre(...REGLES[c], base ? par[base].pour : null); par[c] = r; res.push(r);
+  const r = resoudre(...REGLES[c], base ? par[base].pour : departDe(REGLES[c][0])); par[c] = r; res.push(r);
 }
 for (const r of res) console.log(r.nom.padEnd(34), '|', String(r.gares).padStart(3), 'gares |', String(r.nLignes).padStart(2), 'lignes |', String(r.corresp.reduce((s, c) => s + c.w, 0)).padStart(2), 'wagons en correspondance |', r.departs.toFixed(1), 'trains/min |', r.trainKm.toFixed(1), 'train-km/min |', r.candidats, 'candidates,', r.statut);
 const best = res.reduce((a, b) => (b.gares < a.gares ? b : a));
