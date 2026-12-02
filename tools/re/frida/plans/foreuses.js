@@ -133,6 +133,19 @@ async function poser(nodes, g, capArg, vers) {
       if (!bl.includes('FGCDEncroachingCreature')) break;
       console.log('  ', g, ': bete trop pres, nouvel essai dans 3 s'); await sleep(3000);
     }
+    // gisement a miner a la main pose sur le gisement (AFGResourceDeposit, cause du refus FGCDInvalidPlacement sur un
+    // gisement libre) : vide par l'agent comme si le joueur le minait (depositClear), puis nouvel essai. Utilisateur,
+    // 02/12/2026 : « t'es pas capable de virer ces cailloux tout seul ? » (N196 : depots 530 et 519 sur les gisements 35 / 185)
+    if ((r.blocking || r.disqualifiers || []).includes('FGCDInvalidPlacement')) {
+      const deps = (await call('scan', 'FGResourceDeposit', N, 600, 5, {})).items || [];
+      if (deps.length && DRY) console.log('  ', g, ': gisement a miner a la main', deps.map((d) => short(d.path)).join(', '), '(vide a la pose)');
+      else if (deps.length) {
+        const res = await call('depositClear', deps.map((d) => d.path), { detruire: true });
+        console.log('  ', g, ': gisement a miner a la main vide', JSON.stringify(res.map((x) => ({ depot: short(x.path), coups: x.coups, vide: x.vide, retire: x.retire }))));
+        await sleep(1500);
+        r = await call('buildAim', 'Recipe_MinerMk3_C', ...aim(1000), { dryRun: true, scrollRotation: cap - 90 });
+      }
+    }
     const bl = r.blocking || r.disqualifiers || [];
     if (bl.length) {
       // gisement deja exploite : un extracteur a moins de 10 m
@@ -143,7 +156,7 @@ async function poser(nodes, g, capArg, vers) {
       // main sur le gisement (gisement 463, 12/11/2026 : refuse 8 caps sur 8 avec la zone chargee par une source de
       // streaming ; accepte 8 sur 8 une fois l'obstacle mine par l'utilisateur, joueur sur place). mapObjects ne le signale
       // pas (obstructed: false) et le jeu ne le nomme pas : le demander a l'utilisateur plutot que deviner un surplomb
-      if (!occ.length && bl.includes('FGCDInvalidPlacement')) console.log('   placement invalide sur un gisement libre : obstacle a miner a la main probable (demander a l\'utilisateur de le miner, puis reessayer joueur sur place)');
+      if (!occ.length && bl.includes('FGCDInvalidPlacement')) console.log('   placement invalide sur un gisement libre, sans gisement a miner a la main a vider (ou encore refuse apres) : obstacle a chercher sur place');
       return;
     }
     if (DRY) { console.log(g, 'cap', cap, ': pose a blanc possible'); return; }

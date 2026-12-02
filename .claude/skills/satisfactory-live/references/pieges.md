@@ -25,6 +25,8 @@
 Seulement avec l'accord de l'utilisateur, pour la tournée demandée.
 
 **Le joueur lui-même** : l'amener à 3 m d'un poteau électrique alimenté (circuit principal), à la hauteur du poteau. Il se déplace en vol et a besoin du courant du réseau proche ; le sol ne compte pas. L'utilisateur, 25/10/2026 : « on s'en fout du sol, je vole », « d'une façon générale amène-moi près d'une source de courant ».
+
+**Numéro de circuit** (`power().circuitId`) : `-1` = sur aucun circuit ; **`0` est un numéro valide**. Les numéros sont redonnés à chaque chargement de la partie, et le réseau principal peut alors porter le 0 (constaté le 29/11/2026 : circuit 0 = 418 750 MW, tous les poteaux de la carte). Un test `circuitId > 0` (ou `if (circuitId)`) écarte alors tout le réseau principal. Tester `circuitId >= 0`. Pour savoir si un circuit produit, lire `circuit(<CircuitSubsystem>, id)`, puis faire un `dump` de `mPowerProduced` et `mIsFuseTriggered`. `hasPower` ne se lit que sur un bâtiment consommateur ou générateur, pas sur un poteau.
 - C'est ce que fait `node fg.js goto <x,y> [m]` (27/10/2026) : poteau raccordé (au moins un câble) le plus proche du point, dans 300 m puis 1 km. Le joueur est posé à 3 m de lui, 2 m au-dessus de son pied, et son point de départ est gardé dans `plans/goto-retour.json`.
 - `node fg.js retour` ramène le joueur à ce départ ; `--dry` montre le poteau choisi sans déplacer le joueur.
 - Les coordonnées de l'utilisateur sont en mètres : `goto -1621,-1489 m`.

@@ -62,7 +62,6 @@ const DESIGN = {
   // le 25/10/2026 : repartiteurs des entrees exterieures 4,3 m derriere elles, des entrees interieures 11,3 m
   SPLITTER_BACK_EXT: 430,
   SPLITTER_BACK_INT: 1130,
-  FEED_LIFT_BACK: 400, // arrivee par ascenseur : ligne 4 m derriere le repartiteur du pied
 };
 const RECIPES = {
   splitter: 'Recipe_ConveyorAttachmentSplitter_C', merger: 'Recipe_ConveyorAttachmentMerger_C',
@@ -197,14 +196,28 @@ function makeOps(g, st, save) {
     if (r.built) { st[store][key] = r.actor; save(); }
     return st[store][key];
   };
+  // opts.essais : rotations de la molette de l'arrivee (endScroll) essayees tour a tour quand client.js refuse un raccord
+  // pas face a face (piece demontee) : ascenseur entre deux connecteurs decales (arrivees en mode ascenseur ; regle du
+  // 14/11/2026, posterieure au montage des piles du 25/10 ; constate le 27/11 sur la pile U1c du site S165, produit
+  // scalaire 1,00 a la premiere pose)
   const link = async (store, key, recipe, from, fromDir, to, toDir, opts) => {
     if (st[store][key] || !from || !to) return;
     const a = await conn(from, 'output', d(fromDir)), b = await conn(to, 'input', d(toDir));
-    const r = await call('belt', recipe, from, a, { path: to, name: b }, Object.assign({ dryRun: DRY }, opts || {}));
-    report(key, r);
-    if (r.built) { st[store][key] = r.actor; save(); }
+    const { essais, ...o0 } = opts || {};
+    const L = essais || [undefined];
+    for (const [k, es] of L.entries()) {
+      const o = Object.assign({ dryRun: DRY }, o0, es !== undefined ? { endScroll: es } : {});
+      let r;
+      try { r = await call('belt', recipe, from, a, { path: to, name: b }, o); } catch (e) {
+        if (/face a face/.test(e.message) && k + 1 < L.length) { console.log(key.padEnd(30), 'molette ' + es + ' : pas face a face (demonte), essai suivant'); continue; }
+        throw e;
+      }
+      report(key, r);
+      if (r.built) { st[store][key] = r.actor; save(); }
+      return;
+    }
   };
-  return { build, link };
+  return { build, link, save };
 }
 
 async function belts(g) {
@@ -288,17 +301,21 @@ const PHASES = {
       const flow = feed.sens === '-lx' ? '-x' : '+x', up = flow === '+x' ? '-x' : '+x';
       const order = [...g.stacks.keys()]; if (flow === '-x') order.reverse();
       const yaw = g.machineYaw + (flow === '+x' ? 0 : 180); // entree (-X local) vers l'amont
-      // mode ascenseur (machines a 3 ou 4 entrees) : ligne 4 m derriere le repartiteur du pied, sous la plateforme
-      // (hauteur < 0) ou entre le pied et le premier etage (hauteur > 0) ; repartiteur de ligne -> ascenseur face a face
-      // -> entree arriere du repartiteur du pied. Deux lignes au plus par rang (meme ly), l'une dessous, l'autre dessus :
-      // aucun ascenseur ne croise l'autre ligne.
+      // mode ascenseur (machines a 3 ou 4 entrees) : ligne sous la plateforme, son repartiteur a l'aplomb du repartiteur
+      // du pied ; sortie arriere du repartiteur de ligne -> ascenseur 2 m derriere eux -> entree arriere du pied. Le jeu
+      // pose un ascenseur bras du meme cote, a l'aplomb l'un de l'autre : ainsi les deux bouts sont face a face (regle du
+      // 14/11/2026). Avant le 27/11/2026, la ligne etait 4 m derriere le pied (dessous a hauteur < 0, entre le pied et le
+      // premier etage a hauteur > 0) : un bras restait a l'envers, client.js refuse (pile U1c du site S165). Deux lignes au
+      // plus par rang (meme ly) : hauteur < 0 a sa hauteur, hauteur > 0 a -(hauteur + 4) m, l'ascenseur de la plus basse
+      // passe derriere la plus haute.
       const lift = feed.mode === 'ascenseur';
-      const ly = col.y - (lift ? DESIGN.FEED_LIFT_BACK : DESIGN.FEED_BACK), z = g.pf.dessus + feed.hauteur * 100;
+      const hl = lift ? (feed.hauteur < 0 ? feed.hauteur : -(feed.hauteur + 4)) : feed.hauteur;
+      const ly = lift ? col.y : col.y - DESIGN.FEED_BACK, z = g.pf.dessus + hl * 100;
       const liftRecipe = lift ? (await belts(g)).lift : null;
       let prev = null;
       for (const s of order) {
         const sp = await ops.build('parts', 'arrivee ' + f + ' pile ' + s, RECIPES.splitter, g.W(g.stacks[s] + col.x, ly, z), yaw, AIR);
-        if (lift) await ops.link('lifts', 'arrivee ' + f + ' pile ' + s + ' > pied', liftRecipe, sp, 'front', st.parts['pile ' + s + ' entree ' + c + ' etage 0'], 'back', { snapTolerance: 400 });
+        if (lift) await ops.link('lifts', 'arrivee ' + f + ' pile ' + s + ' > pied', liftRecipe, sp, 'back', st.parts['pile ' + s + ' entree ' + c + ' etage 0'], 'back', { snapTolerance: 400, essais: [undefined, 180, 90, 270] });
         else await ops.link('belts', 'arrivee ' + f + ' pile ' + s + ' > pied', b, sp, 'front', st.parts['pile ' + s + ' entree ' + c + ' etage 0'], 'back');
         if (prev) await ops.link('belts', 'arrivee ' + f + ' ' + prev.s + '>' + s, b, prev.sp, flow, sp, up);
         prev = { s, sp };

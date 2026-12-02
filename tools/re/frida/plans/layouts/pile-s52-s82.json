@@ -1,0 +1,136 @@
+{
+ "nom": "s52-s82",
+ "colonnes": [
+  {
+   "x": -79500,
+   "y": 51400,
+   "base": 29000
+  },
+  {
+   "x": -84160,
+   "y": 52330,
+   "base": 29000
+  },
+  {
+   "x": -88821,
+   "y": 53260,
+   "base": 29000
+  },
+  {
+   "x": -93481,
+   "y": 54190,
+   "base": 29000
+  },
+  {
+   "x": -98142,
+   "y": 55120,
+   "base": 29000
+  },
+  {
+   "x": -102802,
+   "y": 56050,
+   "base": 29000
+  },
+  {
+   "x": -107463,
+   "y": 56980,
+   "base": 29000
+  },
+  {
+   "x": -112123,
+   "y": 57910,
+   "base": 29000
+  },
+  {
+   "x": -116783,
+   "y": 58839,
+   "base": 29000
+  },
+  {
+   "x": -121444,
+   "y": 59769,
+   "base": 29000
+  },
+  {
+   "x": -126104,
+   "y": 60699,
+   "base": 29000
+  },
+  {
+   "x": -130765,
+   "y": 61629,
+   "base": 29000
+  },
+  {
+   "x": -135425,
+   "y": 62559,
+   "base": 29000
+  },
+  {
+   "x": -140086,
+   "y": 63489,
+   "base": 29000
+  },
+  {
+   "x": -144746,
+   "y": 64419,
+   "base": 29000
+  },
+  {
+   "x": -146184,
+   "y": 68514,
+   "base": 29000
+  },
+  {
+   "x": -147623,
+   "y": 72610,
+   "base": 29000
+  },
+  {
+   "x": -149061,
+   "y": 76705,
+   "base": 29000
+  },
+  {
+   "x": -150500,
+   "y": 80800,
+   "base": 29000
+  }
+ ],
+ "lignes": [
+  {
+   "id": "or",
+   "etage": 1,
+   "entree": 18,
+   "sortie": 0,
+   "de": "Build_ConveyorAttachmentMerger_C_2147468144.Output1",
+   "a": "Build_ConveyorAttachmentMerger_C_2147468124.Input1",
+   "plan": [
+    "Gold:S82O153>S8O1"
+   ]
+  },
+  {
+   "id": "uranium",
+   "etage": 3,
+   "entree": 0,
+   "sortie": 18,
+   "de": "Build_ConveyorLiftMk6_C_2147467021.ConveyorAny1",
+   "a": "Build_ConveyorAttachmentMerger_C_2147469166.Input1",
+   "plan": [
+    "Uranium:S52O76>S165O195"
+   ]
+  },
+  {
+   "id": "cuivre",
+   "etage": 5,
+   "entree": 18,
+   "sortie": 14,
+   "de": "Build_ConveyorAttachmentMerger_C_2147469109.Output1",
+   "a": "Build_ConveyorAttachmentMerger_C_2147468104.Input1",
+   "plan": [
+    "Copper:S109O157>S62O101",
+    "Copper:S113O160>S62O101"
+   ]
+  }
+ ]
+}

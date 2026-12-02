@@ -1,0 +1,100 @@
+{
+ "nom": "s181-arrivees",
+ "colonnes": [
+  {
+   "x": -171518,
+   "y": 180307,
+   "base": 9400
+  },
+  {
+   "x": -168180,
+   "y": 178958,
+   "base": 9400
+  },
+  {
+   "x": -164750,
+   "y": 177572,
+   "base": 9400
+  },
+  {
+   "x": -161319,
+   "y": 176186,
+   "base": 9400
+  },
+  {
+   "x": -159094,
+   "y": 175287,
+   "base": 9400
+  },
+  {
+   "x": -157054,
+   "y": 174463,
+   "base": 9400
+  },
+  {
+   "x": -154736,
+   "y": 173527,
+   "base": 9400
+  },
+  {
+   "x": -152418,
+   "y": 172590,
+   "base": 9400
+  }
+ ],
+ "lignes": [
+  {
+   "id": "cc",
+   "etage": 1,
+   "de": "pile:pile-s181-s227.json",
+   "entree": 0,
+   "sortie": 5,
+   "a": "Build_ConveyorLiftMk6_C_2147175678.ConveyorAny0",
+   "plan": [
+    "cc:S207E187>S181O168"
+   ]
+  },
+  {
+   "id": "alclad",
+   "etage": 5,
+   "de": "Build_ConveyorAttachmentMerger_C_2147202961.Output1",
+   "entree": 1,
+   "sortie": 4,
+   "a": "Build_ConveyorAttachmentMerger_C_2147167783.Input1",
+   "plan": [
+    "alc:S90O198>S181O168"
+   ]
+  },
+  {
+   "id": "minerai",
+   "etage": 3,
+   "de": "Build_ConveyorAttachmentMerger_C_2147202909.Output1",
+   "entree": 1,
+   "sortie": 5,
+   "a": "Build_ConveyorAttachmentMerger_C_2147202885.Input1",
+   "plan": [
+    "Iron:S180O168>S181O168"
+   ]
+  },
+  {
+   "id": "toles",
+   "etage": 7,
+   "de": "Build_ConveyorAttachmentMerger_C_2147202861.Output1",
+   "entree": 1,
+   "sortie": 3,
+   "a": "Build_ConveyorAttachmentMerger_C_2147202835.Input1",
+   "plan": []
+  },
+  {
+   "id": "poutres",
+   "etage": 9,
+   "de": "Build_ConveyorAttachmentMerger_C_2147202809.Output1",
+   "entree": 7,
+   "sortie": 6,
+   "a": "Build_ConveyorLiftMk6_C_2146912084.ConveyorAny0",
+   "plan": [
+    "pmo:S181O168>S165O195"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,78 @@
+{
+ "nom": "n108-sudest",
+ "colonnes": [
+  {
+   "x": -190509,
+   "y": -79747,
+   "base": 9000
+  },
+  {
+   "x": -186009,
+   "y": -79747,
+   "base": 9000
+  },
+  {
+   "x": -181509,
+   "y": -79747,
+   "base": 9000
+  }
+ ],
+ "lignes": [
+  {
+   "id": "quartz-n80",
+   "etage": 4,
+   "entree": 0,
+   "sortie": 2,
+   "de": "Build_ConveyorAttachmentMerger_C_2145789903.Output1",
+   "a": "Build_ConveyorAttachmentMerger_C_2145559318.Input1",
+   "plan": [
+    "RawQuartz:N144O172>S165O195",
+    "RawQuartz:N144O172>S222O139"
+   ]
+  },
+  {
+   "id": "sam",
+   "etage": 20,
+   "entree": 0,
+   "sortie": 2,
+   "de": "Build_ConveyorAttachmentMerger_C_2145789555.Output1",
+   "a": "Build_ConveyorAttachmentMerger_C_2145658089.Input1",
+   "plan": [
+    "SAM:N142O182>S25E16"
+   ]
+  },
+  {
+   "id": "or",
+   "etage": 16,
+   "entree": 2,
+   "sortie": 0,
+   "de": "Build_ConveyorAttachmentMerger_C_2145658065.Output1",
+   "a": "Build_ConveyorAttachmentMerger_C_2145789665.Input1",
+   "plan": [
+    "Gold:N80O178>N151O243"
+   ]
+  },
+  {
+   "id": "fer",
+   "etage": 14,
+   "entree": 2,
+   "sortie": 0,
+   "de": "Build_ConveyorAttachmentMerger_C_2145658045.Output1",
+   "a": "Build_ConveyorAttachmentMerger_C_2145789705.Input1",
+   "plan": [
+    "Iron:N45O259>N200O254"
+   ]
+  },
+  {
+   "id": "charbon-compacte",
+   "etage": 18,
+   "entree": 2,
+   "sortie": 0,
+   "de": "Build_ConveyorAttachmentMerger_C_2145658018.Output1",
+   "a": "Build_ConveyorAttachmentMerger_C_2145789625.Input1",
+   "plan": [
+    "cc:S207E187>N151O243"
+   ]
+  }
+ ]
+}

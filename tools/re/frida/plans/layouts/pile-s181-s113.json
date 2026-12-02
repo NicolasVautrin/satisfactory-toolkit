@@ -1,0 +1,96 @@
+{
+ "nom": "s181-s113",
+ "colonnes": [
+  {
+   "x": -174511,
+   "y": 179305,
+   "base": 20800
+  },
+  {
+   "x": -170191,
+   "y": 177560,
+   "base": 20800
+  },
+  {
+   "x": -165870,
+   "y": 175814,
+   "base": 20800
+  },
+  {
+   "x": -161549,
+   "y": 174068,
+   "base": 20800
+  },
+  {
+   "x": -157229,
+   "y": 172323,
+   "base": 20800
+  },
+  {
+   "x": -152908,
+   "y": 170577,
+   "base": 20800
+  },
+  {
+   "x": -148587,
+   "y": 168831,
+   "base": 20800
+  },
+  {
+   "x": -150273,
+   "y": 164659,
+   "base": 20800
+  },
+  {
+   "x": -151959,
+   "y": 160487,
+   "base": 20800
+  },
+  {
+   "x": -153645,
+   "y": 156314,
+   "base": 20800
+  },
+  {
+   "x": -155330,
+   "y": 152142,
+   "base": 20800
+  },
+  {
+   "x": -157016,
+   "y": 147970,
+   "base": 20800
+  },
+  {
+   "x": -157953,
+   "y": 145652,
+   "base": 20800
+  }
+ ],
+ "lignes": [
+  {
+   "id": "limiteurs",
+   "etage": 1,
+   "entree": 0,
+   "sortie": 12,
+   "de": "Build_ConveyorLiftMk6_C_2145927418.ConveyorAny1",
+   "a": "Build_ConveyorAttachmentMerger_C_2146026835.Input3",
+   "plan": [
+    "lia:S165O195>S90O198",
+    "lia:S222O139>S90O198"
+   ]
+  },
+  {
+   "id": "caoutchouc",
+   "etage": 3,
+   "entree": 0,
+   "sortie": 12,
+   "de": "Build_ConveyorLiftMk6_C_2145926682.ConveyorAny1",
+   "a": "Build_ConveyorAttachmentMerger_C_2146026769.Input3",
+   "plan": [
+    "cao:S207E187>S90O198",
+    "cao:S207E187>S10O219"
+   ]
+  }
+ ]
+}

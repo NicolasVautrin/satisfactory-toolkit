@@ -639,6 +639,9 @@ async function suivre() {
         } else if (e.k === 'quai-mode' && e.p) {
           db.prepare('update piece set chargement = ?, maj = ? where path = ?').run(e.x ? 1 : 0, 'journal ' + hhmm(), e.p);
           console.log(hhmm(e.t), 'plateforme', short(e.p), '->', e.x ? 'chargement' : 'dechargement');
+        } else if (e.k === 'etiquettes' && e.p && Array.isArray(e.x)) {
+          // etiquettes remplacees apres la pose (agent tags : lignes du plan, modules) ; sans bruit dans le suivi
+          db.prepare('update piece set etiquettes = ?, maj = ? where path = ?').run(JSON.stringify(e.x), 'journal ' + hhmm(), e.p);
         } else if ((e.k === 'cable+' || e.k === 'cable-') && e.p && typeof e.x === 'string') {
           // liaison electrique entre deux connecteurs : cable (AFGBuildableWire::Connect appelle ConnectComponents, lu dans
           // le code du jeu le 11/11/2026) ou liaison cachee ; les circuits des deux bouts peuvent fusionner ou se couper

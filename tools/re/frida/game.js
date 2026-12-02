@@ -1036,6 +1036,56 @@ function beltOnGameThread(ctx, recipePath, fromPath, fromName, to, opts) {
   }, opts || {});
 }
 
+// Ascenseur pose seul, en l'air ou au sol, sans accroche (utilisateur, 30/11/2026 : « il faut apprendre a l'agent de poser
+// un lift dans le vide »). Lu dans Ghidra le 30/11/2026 :
+//  - AFGConveyorLiftHologram::DoMultiStepPlacement : premier clic = pied (mActivePointIdx passe a 1, mFirstStepYaw tire
+//    des accroches, 0 sans accroche), deuxieme clic = fin du placement ; la hauteur se lit sur le rayon de visee, comme pour
+//    un ascenseur accroche (opts.endZ de beltOnGameThread) ;
+//  - AFGConveyorLiftHologram::UpdateConnectionDirections : sans connecteur accroche au depart, bas = entree et haut =
+//    sortie (il monte), sauf si le mode de construction courant est mBuildModeReverse (bas = sortie, haut = entree) ;
+//    AFGHologram::IsCurrentBuildMode lit d'abord mBuildModeOverride, que SetBuildModeOverride ecrit.
+// bottom : pied (monde, uu) ; opts.topZ : hauteur du haut (uu, monde, > bottom.z) ; opts.down : la ligne descend (entree en
+// haut) ; opts.startScroll / opts.endScroll : molette au pied et au haut (cap des bras) ; opts.dryRun, opts.ignore.
+function liftFreeOnGameThread(ctx, recipePath, bottom, opts) {
+  const o = opts || {};
+  if (!(o.topZ > bottom.z)) throw new Error('liftFree : opts.topZ doit etre au-dessus du pied');
+  return placeValidateConstruct(ctx, recipePath, bottom, (holo) => {
+    const update = virtualMethod(holo, 'updateHologramPlacement');
+    const click = virtualMethod(holo, 'doMultiStepPlacement');
+    const inventory = requireInventory(ctx);
+    if (o.down) {
+      exportByPattern('holoSetBuildModeOverride', 'game', /^\?SetBuildModeOverride@AFGHologram@@QEAAXV\?\$TSubclassOf@VUFGHologramBuildModeDescriptor@@@@@Z$/, 'void', ['pointer', 'pointer']);
+      const reverse = holo.add(propertyOffset(native('getObjectClass')(holo), 'mBuildModeReverse')).readPointer();
+      if (!isUObject(reverse)) throw new Error('liftFree : mode inverse (mBuildModeReverse) introuvable sur l\'hologramme');
+      const slot = zeroAlloc(8, 8); // TSubclassOf passe par adresse
+      slot.ptr.writePointer(reverse);
+      native('holoSetBuildModeOverride')(holo, slot.ptr);
+    }
+    if (o.startScroll != null) writeFields(holo, { mScrollRotation: Math.round(o.startScroll) });
+    const start = pointAim(ctx, bottom);
+    update.fn(holo, start.hit.ptr);
+    native('resetConstructDisqualifiers')(holo);
+    native('validatePlacementAndCost')(holo, inventory);
+    if (click.fn(holo, 0) !== 0) throw new Error('liftFree : placement termine des le pied');
+    if (o.endScroll != null) writeFields(holo, { mScrollRotation: Math.round(o.endScroll) });
+    const at = actorPose(holo).location;
+    for (let clicks = 1; clicks <= BELT_MAX_CLICKS; clicks++) {
+      // rayon horizontal qui croise l'axe vertical de l'ascenseur a la hauteur voulue (FHologramHelpers::CalcPoleHeight)
+      const t = pointAim(ctx, { x: at.x, y: at.y, z: o.topZ });
+      writeVector(t.hit.ptr.add(hitLayout.traceStart), { x: at.x - 1000, y: at.y, z: o.topZ });
+      writeVector(t.hit.ptr.add(hitLayout.traceStart + 0x18), { x: at.x + 1000, y: at.y, z: o.topZ });
+      update.fn(holo, t.hit.ptr);
+      native('resetConstructDisqualifiers')(holo);
+      native('validatePlacementAndCost')(holo, inventory);
+      if (click.fn(holo, 0) !== 0) {
+        native('resetConstructDisqualifiers')(holo);
+        return { mode: 'aim', clicks: clicks + 1, down: !!o.down };
+      }
+    }
+    throw new Error('liftFree : placement non termine ; disqualificateurs : ' + JSON.stringify(hologramDisqualifiers(holo)));
+  }, o);
+}
+
 // --- Chemin de fer --------------------------------------------------------------------------------
 
 const compName = (comp) => splitFullName(comp).path.split('.').pop();
@@ -1630,6 +1680,91 @@ function removeItemsOnGameThread(inventoryPath, count, itemPath) {
   return { item: className(itemClass), requested: count, before, now: itemCount(inventory, itemClass) };
 }
 
+// Retire d'une chaine de convoyeurs les objets etrangers (classe hors de keep : noms courts, Desc_RawQuartz_C ou
+// RawQuartz), un par un et de la tete vers la queue, par la fonction du jeu AFGConveyorChainActor::Factory_RemoveItemAt.
+// path : convoyeur, ascenseur ou chaine (mConveyorChainActor). Indice passe = indice du tableau mConveyorChainItems
+// (tampon circulaire de mLeadItemIndex a mTailItemIndex), relu apres chaque retrait. dryRun : compte sans retirer.
+// Utilisateur, 01/12/2026 : « y'a vraiment pas moyen d'etre plus fin que de tout demonter ? » (lignes de S222 croisees).
+function chainPurgeOnGameThread(path, keep, max, dryRun) {
+  const obj = requireActor(path);
+  let chain = obj;
+  const ocls = native('getObjectClass')(obj);
+  let offChain = null;
+  try { offChain = propertyOffset(ocls, 'mConveyorChainActor'); } catch (e) { /* deja une chaine */ }
+  if (offChain !== null) chain = obj.add(offChain).readPointer();
+  if (chain.isNull()) return { chain: null, removed: {}, count: 0 };
+  const ccls = native('getObjectClass')(chain);
+  const offItems = propertyOffset(ccls, 'mConveyorChainItems');
+  const offLead = propertyOffset(ccls, 'mLeadItemIndex'), offTail = propertyOffset(ccls, 'mTailItemIndex');
+  const st = requireStruct('/Script/FactoryGame.ConveyorBeltItem');
+  const size = structSize(st);
+  const offClass = propertyOffset(st, 'Item') + propertyOffset(requireStruct('/Script/FactoryGame.InventoryItem'), 'ItemClass');
+  const norm = (s) => String(s).split('.').pop().replace(/^Desc_/, '').replace(/_C$/, '');
+  const garde = new Set((keep || []).map(norm));
+  const removed = {}, seen = {};
+  const etrangers = () => {
+    const data = chain.add(offItems).readPointer(), num = chain.add(offItems + 8).readS32();
+    const lead = chain.add(offLead).readS32(), tail = chain.add(offTail).readS32();
+    const out = [];
+    if (lead < 0 || num <= 0 || data.isNull()) return out;
+    for (let k = 0, i = lead; k < num; k++, i = (i + 1) % num) {
+      const c = data.add(i * size + offClass).readPointer();
+      if (!c.isNull()) { const n = norm(className(c)); seen[n] = (seen[n] || 0) + 1; if (!garde.has(n)) out.push({ i, c, n }); }
+      if (i === tail) break;
+    }
+    return out;
+  };
+  let count = 0;
+  const first = etrangers();
+  const avant = Object.assign({}, seen);
+  if (dryRun) return { chain: splitFullName(chain).path, items: avant, foreign: first.length };
+  let cur = first;
+  while (cur.length && count < (max || 1000)) {
+    const e = cur[0];
+    const slot = zeroAlloc(8, 8);
+    slot.ptr.writePointer(e.c);
+    native('chainRemoveItemAt')(chain, e.i, slot.ptr);
+    removed[e.n] = (removed[e.n] || 0) + 1;
+    count++;
+    for (const k of Object.keys(seen)) delete seen[k];
+    const next = etrangers();
+    if (next.length >= cur.length) return { chain: splitFullName(chain).path, items: avant, removed, count, error: 'retrait sans effet a l\'indice ' + e.i + ' (arret)' };
+    cur = next;
+  }
+  return { chain: splitFullName(chain).path, items: avant, removed, count, after: Object.assign({}, seen) };
+}
+
+// Mode de la fenetre du jeu (UGameUserSettings) : sans mode, lit le mode et la resolution ; mode 'plein' (0),
+// 'sans-bordure' (1) ou 'fenetre' (2), taille facultative (resX x resY), appliques par FSystemResolution::
+// RequestResolutionChange (ApplyResolutionSettings, appele directement, tombait en « system error ») ; persist :
+// ConfirmVideoMode + SaveSettings (GameUserSettings.ini, garde au prochain lancement). Utilisateur, 01/12/2026 : « t'as
+// moyen de le positionner avec l'agent ? » (le menu du jeu ne propose pas la fenetre).
+function windowModeOnGameThread(mode, resX, resY, persist) {
+  const gus = native('gusGet')();
+  if (gus.isNull()) throw new Error('GameUserSettings introuvable');
+  const cls = native('getObjectClass')(gus);
+  const offX = propertyOffset(cls, 'ResolutionSizeX'), offY = propertyOffset(cls, 'ResolutionSizeY');
+  const lire = () => ({ mode: native('gusGetFullscreenMode')(gus), x: gus.add(offX).readU32(), y: gus.add(offY).readU32() });
+  const avant = lire();
+  if (mode === undefined || mode === null) return { avant, modes: { 0: 'plein ecran', 1: 'plein ecran fenetre', 2: 'fenetre' } };
+  const m = typeof mode === 'number' ? mode : { plein: 0, 'sans-bordure': 1, fenetre: 2 }[mode];
+  if (m === undefined || m < 0 || m > 2) throw new Error('mode : plein | sans-bordure | fenetre (ou 0 / 1 / 2)');
+  native('gusSetFullscreenMode')(gus, m);
+  if (resX && resY) { gus.add(offX).writeU32(resX); gus.add(offY).writeU32(resY); }
+  const W = gus.add(offX).readU32(), H = gus.add(offY).readU32();
+  native('sysResRequest')(W, H, m);
+  // redimensionnement de la fenetre par le viewport du jeu (GEngine -> GameViewport -> FSceneViewport::ResizeFrame)
+  const engine = Process.getModuleByName(MOD.engine).getExportByName('?GEngine@@3PEAVUEngine@@EA').readPointer();
+  const gvc = engine.add(propertyOffset(native('getObjectClass')(engine), 'GameViewport')).readPointer();
+  let viewport = null;
+  if (!gvc.isNull()) {
+    const sv = native('gameViewportGet')(gvc);
+    if (!sv.isNull()) { native('sceneViewportResizeFrame')(sv, W, H, m); viewport = 'redimensionne'; }
+  }
+  if (persist) { native('gusConfirmVideoMode')(gus); native('gusSave')(gus); }
+  return { avant, apres: lire(), viewport, persiste: !!persist };
+}
+
 function dismantleOnGameThread(ctx, path, force) {
   if (!builtPaths.has(path) && !force) {
     throw new Error('refuse : ' + path + ' n\'a pas ete construit par cette session (force requis)');
@@ -1744,7 +1879,50 @@ function spawnSphere(pawn, center, radius, meshPath, material) {
 // GHOST_PERIOD_MS), le centre du plan (center, en u v) va au point vise et le sens de marche (-u) suit le regard.
 const GHOST_MESH = '/Engine/BasicShapes/Cube.Cube';
 const GHOST_PERIOD_MS = 100;
-const ghost = { actors: [], parts: [], follow: false, frame: null, z: 15000, center: [0, 0], last: 0, half: null };
+// Collisions (utilisateur, 25/11/2026 : « t'es capable de detecter les colisions pour l'hologram et de le passer en rouge si
+// collision ? ») : apres chaque deplacement, au plus toutes les GHOST_CHECK_MS, chaque bloc est teste comme une boite
+// (meme test que overlaps : obstacle bloquant le canal Visibility, relief, rochers, batiments) ; un bloc qui touche passe
+// au materiau rouge du pistolet de construction (Hologram_Red_Inst, lu dans l'index des paquets du jeu).
+const GHOST_CHECK_MS = 300;
+const GHOST_RED = '/Game/FactoryGame/Equipment/BuildGun/Material/Hologram_Red_Inst.Hologram_Red_Inst';
+// Hologramme choisi en jaune, les autres en bleu (utilisateur, 27/11/2026 : « l'hologram selectionne doit passer en jaune,
+// sinon bleu ») ; un bloc en collision reste rouge. Materiau jaune du pistolet, lu dans l'index des paquets du jeu.
+const GHOST_YELLOW = '/Game/FactoryGame/Equipment/BuildGun/Material/Hologram_yellow_Inst.Hologram_yellow_Inst';
+// Plusieurs fantomes a la fois (utilisateur, 27/11/2026 : « je peux vouloir modifier le couloir sans modifier les modules et
+// vice versa », « tu peux pas maintenir plusieurs hologram en jeu ? ») : un fantome par nom (opts.name, 'plan' par defaut),
+// chacun avec ses blocs, son repere, son suivi et son controle des collisions. Les touches agissent sur le fantome choisi
+// (actif) : H + clic gauche dessus en jeu, ou ghostSet({ name, active: true }) ; H + clic gauche dans le vide le
+// deselectionne. Un fantome pose n'est pas choisi.
+// Pose figee (utilisateur, 27/11/2026 : « des que tu poses un hologram, il doit etre en position fige, il ne doit pas suivre
+// la souris ») : un nouveau fantome se pose une fois au point vise (ou au repere donne) et ne le suit que sur follow: true ou H.
+const GHOSTS = new Map();
+const ghostShared = { active: null, keys: null, rep: {}, half: null };
+function ghostNew(name) {
+  return { name, actors: [], parts: [], follow: false, frame: null, z: 15000, center: [0, 0], last: 0, boxes: [], hit: [], dirty: false, lastCheck: 0, mats: null, check: true, axis: 0, input: true };
+}
+// Fantome nomme ; sans nom : le fantome choisi, a defaut le seul fantome
+function ghostOf(name) {
+  const g = GHOSTS.get(name || ghostShared.active) || (!name && GHOSTS.size === 1 ? [...GHOSTS.values()][0] : null);
+  if (!g) throw new Error(name ? 'aucun fantome « ' + name + ' »' : GHOSTS.size ? 'aucun fantome choisi (nommer : ' + [...GHOSTS.keys()].join(', ') + ')' : 'aucun fantome');
+  return g;
+}
+// Materiau de chaque bloc : rouge si collision, jaune si le fantome est choisi, bleu sinon
+function ghostPaint(g) {
+  if (!g || !g.mats) return;
+  const sel = ghostShared.active === g.name && g.mats.sel;
+  g.actors.forEach((a, i) => { if (isUObject(a)) native('meshSetMaterial')(ghostComp(a), 0, g.hit[i] ? g.mats.ko : sel ? g.mats.sel : g.mats.ok); });
+}
+// Change le fantome choisi (null : aucun) et repeint l'ancien et le nouveau
+function ghostSelect(name) {
+  const old = GHOSTS.get(ghostShared.active);
+  ghostShared.active = name;
+  if (old) ghostPaint(old);
+  if (name && GHOSTS.get(name) !== old) ghostPaint(GHOSTS.get(name));
+}
+function ghostState(g) {
+  return { name: g.name, active: ghostShared.active === g.name, blocks: g.actors.length, follow: g.follow, z: g.z, axis: g.axis, center: g.center, frame: g.frame, input: g.input,
+    check: g.check, collisions: g.hit.map((h, i) => (h ? i : -1)).filter((i) => i >= 0), ghosts: [...GHOSTS.keys()] };
+}
 const degRad = (d) => (d * Math.PI) / 180;
 
 // FRotator(pitch, yaw, 0).Quaternion() (formule du moteur)
@@ -1782,24 +1960,63 @@ function ghostMeasure(a) {
   return half;
 }
 
-function ghostPlace(frame) {
-  const a = degRad(frame.axis), b = degRad(frame.axis + 90);
-  ghost.parts.forEach((p, i) => {
-    const du = (p.u - ghost.center[0]) * 100, dv = (p.v - ghost.center[1]) * 100;
+function ghostPlace(g, frame) {
+  const a = degRad(frame.axis), b = degRad(frame.axis + 90), H = ghostShared.half;
+  g.boxes = [];
+  g.parts.forEach((p, i) => {
+    const du = (p.u - g.center[0]) * 100, dv = (p.v - g.center[1]) * 100;
     const loc = { x: frame.x + du * Math.cos(a) + dv * Math.cos(b), y: frame.y + du * Math.sin(a) + dv * Math.sin(b), z: frame.z + p.z * 100 };
-    const s = { x: (p.lu * 100) / ghost.half.x, y: (p.lv * 100) / ghost.half.y, z: (p.lz * 100) / ghost.half.z };
-    native('setActorTransform')(ghost.actors[i], newTransform(loc, ueQuat(p.pitch || 0, frame.axis + (p.yaw || 0)), s).ptr, 0, NULL, TELEPORT_NONE);
+    const s = { x: (p.lu * 100) / H.x, y: (p.lv * 100) / H.y, z: (p.lz * 100) / H.z };
+    native('setActorTransform')(g.actors[i], newTransform(loc, ueQuat(p.pitch || 0, frame.axis + (p.yaw || 0)), s).ptr, 0, NULL, TELEPORT_NONE);
+    g.boxes.push({ center: loc, half: { x: p.lu * 100, y: p.lv * 100, z: p.lz * 100 }, yaw: frame.axis + (p.yaw || 0), pitch: p.pitch || 0 });
   });
-  ghost.frame = frame;
+  g.frame = frame;
+  g.dirty = true;
+}
+
+function ghostComp(a) { return a.add(propertyOffset(native('getObjectClass')(a), 'StaticMeshComponent')).readPointer(); }
+
+// Teste chaque bloc contre le monde et change son materiau quand son etat change (voir GHOST_CHECK_MS)
+function ghostCheck(ctx, g) {
+  g.dirty = false;
+  g.lastCheck = Date.now();
+  g.boxes.forEach((bx, i) => {
+    const c = newVector(bx.center), q = newQuat(quatFromRotator(bx.pitch, bx.yaw, 0)), shape = newBoxShape(bx.half);
+    const touche = native('overlapBlockingTestByChannel')(ctx.world, c.ptr, q.ptr, ECC_VISIBILITY, shape.ptr,
+      dataExport('engine', QUERY_PARAMS), dataExport('engine', RESPONSE_PARAMS)) !== 0;
+    if (touche !== !!g.hit[i] && g.mats) native('meshSetMaterial')(ghostComp(g.actors[i]), 0, touche ? g.mats.ko : ghostShared.active === g.name && g.mats.sel ? g.mats.sel : g.mats.ok);
+    g.hit[i] = touche;
+  });
 }
 
 // Molette et touches du joueur (utilisateur : « je dois pouvoir le faire pivoter finement avec la molette souris ») :
 // APlayerController::WasInputKeyJustPressed / IsInputKeyDown (Engine), noms decores retrouves dans les exports. FKey passe
 // par valeur (MSVC : copie a l'adresse donnee, detruite par l'appele) : copie neuve a chaque appel, avec son seul nom et
 // des details nuls, que le destructeur laisse tels quels ; disposition de FKey lue par reflexion (InputCore.Key).
-const GHOST_KEYS = ['MouseScrollUp', 'MouseScrollDown', 'LeftShift', 'LeftControl', 'LeftMouseButton', 'RightMouseButton'];
+// H : fige / reprend le suivi, comme le verrou d'hologramme du pistolet (utilisateur, 25/11/2026 : « c'est une autre
+// combinaison que le clic gauche car dans l'etat je ne pourrais jamais clic gauche dessus », « le jeu a une autre
+// combinaison c'est quoi ? ») ; les clics ne servent plus.
+// Fige : fleches = deplacement horizontal par rapport au regard (haut = vers l'avant), Page haut / bas = altitude, comme le
+// decalage de l'hologramme verrouille du jeu (utilisateur, 25/11/2026 : « le deplacement de l'hologramme avec les fleches ne
+// fonctionne plus en position fige ») ; pas de 1 m, 10 m avec Maj ; touche tenue : repetition (GHOST_REPEAT_MS).
+// Choix du fantome a deplacer (utilisateur, 27/11/2026 : « je dois pouvoir cliquer sur l'hologram que je veux repositionner
+// via controles clavier », « genre H + clic gauche ? », « comment je deselectionne ? ») : H tenu + clic gauche = fantome
+// dont un bloc est sous le viseur (rayon du regard contre les boites des blocs, qui n'ont pas de collision), qui passe en
+// jaune et devient le fantome actif ; dans le vide : plus aucun fantome choisi. H ne relance plus le suivi de la visee
+// (fantomes figes) : seulement ghostSet({ follow: true }).
+// Suppression (utilisateur, 27/11/2026 : « je dois pouvoir supprimer un hologram ») : H tenu + Suppr retire le fantome actif.
+const GHOST_KEYS = ['MouseScrollUp', 'MouseScrollDown', 'LeftShift', 'LeftControl', 'H', 'LeftMouseButton', 'Delete', 'Up', 'Down', 'Left', 'Right', 'PageUp', 'PageDown'];
+const GHOST_NUDGE = [['Up', 1, 0, 0], ['Down', -1, 0, 0], ['Right', 0, 1, 0], ['Left', 0, -1, 0], ['PageUp', 0, 0, 1], ['PageDown', 0, 0, -1]];
+const GHOST_REPEAT_MS = [350, 80]; // delai avant la repetition, puis intervalle
+function ghostRepeat(controller, k, now) {
+  const r = ghostShared.rep;
+  if (ghostKey('pcWasKeyJustPressed', controller, k)) { r[k] = { t0: now, last: now }; return true; }
+  if (!r[k] || !ghostKey('pcIsKeyDown', controller, k)) { delete r[k]; return false; }
+  if (now - r[k].t0 >= GHOST_REPEAT_MS[0] && now - r[k].last >= GHOST_REPEAT_MS[1]) { r[k].last = now; return true; }
+  return false;
+}
 function ghostInputInit() {
-  if (ghost.keys) return ghost.keys;
+  if (ghostShared.keys) return ghostShared.keys;
   for (const [key, re] of [['pcWasKeyJustPressed', /^\?WasInputKeyJustPressed@APlayerController@@QEBA_NUFKey@@@Z$/],
     ['pcIsKeyDown', /^\?IsInputKeyDown@APlayerController@@QEBA_NUFKey@@@Z$/]]) {
     if (NATIVE_SPECS[key]) continue;
@@ -1812,52 +2029,102 @@ function ghostInputInit() {
   if (!kn) throw new Error('InputCore.Key : champ KeyName absent');
   const name = {};
   for (const k of GHOST_KEYS) { const b = zeroAlloc(16, 8); native('fnameCtor')(b.ptr, wideString(k), 1); name[k] = b.ptr.readU64(); }
-  ghost.keys = { size: structSize(st), off: kn.offset, name, buf: zeroAlloc(structSize(st), 16) };
-  return ghost.keys;
+  ghostShared.keys = { size: structSize(st), off: kn.offset, name, buf: zeroAlloc(structSize(st), 16) };
+  return ghostShared.keys;
 }
 function ghostKey(fn, controller, k) {
-  const K = ghost.keys;
+  const K = ghostShared.keys;
   K.buf.ptr.writeByteArray(new Uint8Array(K.size));
   K.buf.ptr.add(K.off).writeU64(K.name[k]);
   return native(fn)(controller, K.buf.ptr) !== 0;
 }
 
-// Tache de tick. Chaque tick : molette = rotation de 1 deg (Maj : 10 deg), Ctrl + molette = altitude de 1 m (un cran
-// n'est vu que pendant son tick) ; clic gauche = fige, clic droit = reprend le suivi (utilisateur, 24/10/2026). En suivi,
-// toutes les GHOST_PERIOD_MS : centre du plan au point vise. Orientation :
-// ghost.axis (cap de u ; le sens de marche dans les quais est axis + 180), fixee au regard a la creation
+// Bloc d'un fantome touche par le rayon du regard : distance (uu) du plus proche, ou null. Boite orientee (lacet, tangage
+// du bloc) : rayon ramene dans les axes de la boite (FRotator(pitch, yaw, 0) : X avant, Y droite, Z haut), test des dalles.
+function ghostRayHit(g, o, d) {
+  let best = null;
+  for (const bx of g.boxes) {
+    const p = degRad(bx.pitch), y = degRad(bx.yaw), cp = Math.cos(p), sp = Math.sin(p), cy = Math.cos(y), sy = Math.sin(y);
+    const ax = [[cp * cy, cp * sy, sp], [-sy, cy, 0], [-sp * cy, -sp * sy, cp]], h = [bx.half.x, bx.half.y, bx.half.z];
+    const w = [o.x - bx.center.x, o.y - bx.center.y, o.z - bx.center.z];
+    let t0 = 0, t1 = Infinity;
+    for (let k = 0; k < 3 && t0 <= t1; k++) {
+      const oo = ax[k][0] * w[0] + ax[k][1] * w[1] + ax[k][2] * w[2], dd = ax[k][0] * d.x + ax[k][1] * d.y + ax[k][2] * d.z;
+      if (Math.abs(dd) < 1e-9) { if (Math.abs(oo) > h[k]) t0 = Infinity; continue; }
+      const a = (-h[k] - oo) / dd, b = (h[k] - oo) / dd;
+      t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b));
+    }
+    if (t0 <= t1 && (best == null || t0 < best)) best = t0;
+  }
+  return best;
+}
+
+// Tache de tick, pour tous les fantomes. Touches (fantome actif seulement) : molette = rotation de 1 deg (Maj : 10 deg),
+// Ctrl + molette = altitude de 1 m (un cran n'est vu que pendant son tick) ; fleches = deplacement par rapport au regard,
+// Page haut / bas = altitude ; H + clic gauche = choix du fantome actif. Fantome en suivi (follow, par ghostSet
+// seulement), toutes les GHOST_PERIOD_MS : centre du plan au point vise. Orientation : g.axis (cap de u ; le sens de marche
+// dans les quais est axis + 180).
 function ghostFollow(subsystem) {
-  if (!ghost.actors.length) return;
+  if (!GHOSTS.size) return;
   const ctx = gameContext(subsystem);
-  let changed = false;
-  if (ghost.input !== false && !ctx.controller.isNull()) {
+  const changed = new Set();
+  if (!ghostShared.inputOff && !ctx.controller.isNull()) {
     try {
       ghostInputInit();
-      if (ghostKey('pcWasKeyJustPressed', ctx.controller, 'LeftMouseButton')) ghost.follow = false;
-      if (ghostKey('pcWasKeyJustPressed', ctx.controller, 'RightMouseButton')) ghost.follow = true;
-      const up = ghostKey('pcWasKeyJustPressed', ctx.controller, 'MouseScrollUp');
-      const down = ghostKey('pcWasKeyJustPressed', ctx.controller, 'MouseScrollDown');
-      if (up || down) {
-        const s = up ? 1 : -1;
-        if (ghostKey('pcIsKeyDown', ctx.controller, 'LeftControl')) ghost.z += 100 * s;
-        else ghost.axis = (((ghost.axis + s * (ghostKey('pcIsKeyDown', ctx.controller, 'LeftShift') ? 10 : 1)) % 360) + 360) % 360;
-        changed = true;
+      if (ghostKey('pcIsKeyDown', ctx.controller, 'H') && ghostKey('pcWasKeyJustPressed', ctx.controller, 'LeftMouseButton')) {
+        const v = viewPoint(ctx), p = degRad(v.rotation.pitch), y = degRad(v.rotation.yaw);
+        const d = { x: Math.cos(p) * Math.cos(y), y: Math.cos(p) * Math.sin(y), z: Math.sin(p) };
+        let pick = null, best = Infinity;
+        for (const g of GHOSTS.values()) { const t = ghostRayHit(g, v.location, d); if (t != null && t < best) { best = t; pick = g; } }
+        ghostSelect(pick ? pick.name : null);
+        send({ event: 'ghost.active', name: pick ? pick.name : null, distance: pick ? Math.round(best / 100) : null });
+      }
+      if (ghostKey('pcIsKeyDown', ctx.controller, 'H') && ghostKey('pcWasKeyJustPressed', ctx.controller, 'Delete') && GHOSTS.has(ghostShared.active)) {
+        const name = ghostShared.active;
+        send({ event: 'ghost.removed', name, blocks: ghostRemoveOne(GHOSTS.get(name)) });
+        if (!GHOSTS.size) return;
+      }
+      const g = GHOSTS.get(ghostShared.active);
+      if (g && g.input !== false) {
+        if (!g.follow && g.frame) {
+          const t = Date.now(), d = { f: 0, r: 0, z: 0 };
+          for (const [k, f, r, z] of GHOST_NUDGE) if (ghostRepeat(ctx.controller, k, t)) { d.f += f; d.r += r; d.z += z; }
+          if (d.f || d.r || d.z) {
+            const pas = ghostKey('pcIsKeyDown', ctx.controller, 'LeftShift') ? 1000 : 100, yaw = degRad(viewPoint(ctx).rotation.yaw);
+            g.frame = Object.assign({}, g.frame, { x: g.frame.x + pas * (d.f * Math.cos(yaw) - d.r * Math.sin(yaw)), y: g.frame.y + pas * (d.f * Math.sin(yaw) + d.r * Math.cos(yaw)) });
+            g.z += pas * d.z;
+            changed.add(g);
+          }
+        }
+        const up = ghostKey('pcWasKeyJustPressed', ctx.controller, 'MouseScrollUp');
+        const down = ghostKey('pcWasKeyJustPressed', ctx.controller, 'MouseScrollDown');
+        if (up || down) {
+          const s = up ? 1 : -1;
+          if (ghostKey('pcIsKeyDown', ctx.controller, 'LeftControl')) g.z += 100 * s;
+          else g.axis = (((g.axis + s * (ghostKey('pcIsKeyDown', ctx.controller, 'LeftShift') ? 10 : 1)) % 360) + 360) % 360;
+          changed.add(g);
+        }
       }
     } catch (e) {
-      ghost.input = false;
+      ghostShared.inputOff = true;
       send({ event: 'ghost.input.error', message: e.message });
     }
   }
   const now = Date.now();
-  if (ghost.follow && now - ghost.last >= GHOST_PERIOD_MS) {
-    ghost.last = now;
-    const v = viewPoint(ctx);
-    const p = degRad(v.rotation.pitch), y = degRad(v.rotation.yaw);
-    const to = { x: v.location.x + 300000 * Math.cos(p) * Math.cos(y), y: v.location.y + 300000 * Math.cos(p) * Math.sin(y), z: v.location.z + 300000 * Math.sin(p) };
-    const t = trace(ctx, v.location, to);
-    if (t.blocked) { ghostPlace({ x: t.location.x, y: t.location.y, z: ghost.z, axis: ghost.axis }); return; }
+  for (const g of GHOSTS.values()) {
+    if (g.follow && now - g.last >= GHOST_PERIOD_MS) {
+      g.last = now;
+      const v = viewPoint(ctx);
+      const p = degRad(v.rotation.pitch), y = degRad(v.rotation.yaw);
+      const to = { x: v.location.x + 300000 * Math.cos(p) * Math.cos(y), y: v.location.y + 300000 * Math.cos(p) * Math.sin(y), z: v.location.z + 300000 * Math.sin(p) };
+      const t = trace(ctx, v.location, to);
+      if (t.blocked) { ghostPlace(g, { x: t.location.x, y: t.location.y, z: g.z, axis: g.axis }); changed.delete(g); }
+    }
+    if (changed.has(g) && g.frame) ghostPlace(g, Object.assign({}, g.frame, { z: g.z, axis: g.axis }));
+    if (g.check && g.dirty && now - g.lastCheck >= GHOST_CHECK_MS) {
+      try { ghostCheck(ctx, g); } catch (e) { g.check = false; send({ event: 'ghost.check.error', message: e.message }); }
+    }
   }
-  if (changed && ghost.frame) ghostPlace(Object.assign({}, ghost.frame, { z: ghost.z, axis: ghost.axis }));
 }
 
 // --- Pose des plans au pistolet : rotation fine, et rotation en mode verrouille (H) -----------------------------------
@@ -1963,10 +2230,23 @@ function streamingSourceList() {
   return out;
 }
 
+// Retire un fantome (ses blocs) ; le dernier retire arrete la tache de tick. Rend le nombre de blocs detruits.
+// Chaque bloc est detruit a part (28/11/2026 : le retrait du fantome « plaine », 135 blocs poses deux heures plus tot,
+// s'est arrete sur une violation d'acces a 0x9d0 dans destroyActor, le fantome restant inscrit) : un bloc qui echoue
+// est saute, le fantome est desinscrit quand meme.
+function ghostRemoveOne(g) {
+  let n = 0;
+  for (const a of g.actors) {
+    try { if (isUObject(a) && native('destroyActor')(a, 0, 1) !== 0) n++; } catch (e) { /* bloc deja detruit ou invalide : saute */ }
+  }
+  GHOSTS.delete(g.name);
+  if (ghostShared.active === g.name) ghostShared.active = null;
+  if (!GHOSTS.size) pump.tickHooks.delete('ghost');
+  return n;
+}
 function ghostRemoveAll() {
-  pump.tickHooks.delete('ghost');
-  const n = ghost.actors.filter((a) => isUObject(a) && native('destroyActor')(a, 0, 1) !== 0).length;
-  ghost.actors = []; ghost.parts = []; ghost.frame = null; ghost.follow = false;
+  let n = 0;
+  for (const g of [...GHOSTS.values()]) n += ghostRemoveOne(g);
   return n;
 }
 
@@ -3395,6 +3675,14 @@ Object.assign(rpc.exports, {
   removeItems(inventoryPath, count, itemPath) {
     return withContext('removeItems', () => removeItemsOnGameThread(inventoryPath, count, itemPath));
   },
+  // Objets etrangers retires d'une chaine de convoyeurs (keep : classes gardees) ; voir chainPurgeOnGameThread
+  chainPurge(path, keep, max, dryRun) {
+    return withContext('chainPurge', () => chainPurgeOnGameThread(path, keep, max, dryRun));
+  },
+  // Mode de la fenetre du jeu ; voir windowModeOnGameThread
+  windowMode(mode, resX, resY, persist) {
+    return withContext('windowMode', () => windowModeOnGameThread(mode, resX, resY, persist));
+  },
   // Regles de tri d'un repartiteur intelligent (AFGBuildableSplitterSmart.mSortRules) : sans rules, les lit ; avec rules
   // = [{ item, output }], les remplace. item : 'any' | 'overflow' | 'none' | 'undefined' | chemin de classe d'objet ;
   // output : 0, 1 (centre) ou 2.
@@ -3565,16 +3853,25 @@ Object.assign(rpc.exports, {
   belt(recipePath, fromPath, fromName, to, opts) {
     return withContext('belt', (ctx) => beltOnGameThread(ctx, recipePath, fromPath, fromName, to, opts));
   },
+  liftFree(recipePath, bottom, opts) {
+    return withContext('liftFree', (ctx) => liftFreeOnGameThread(ctx, recipePath, bottom, opts));
+  },
   platformLoadMode(path, load) {
     return withContext('platformLoadMode', () => platformLoadModeOnGameThread(path, load));
   },
   // Etiquettes Unreal d'un acteur (AActor::Tags, TArray<FName>) : sans tags, les lit ; avec tags, remplace la liste
   // (tableau alloue par FMemory, que le moteur libere avec l'acteur ; noms crees par FNAME_Add). Essai du 23/10/2026 :
   // l'utilisateur veut savoir si le jeu les sauvegarde (pour noter les matieres attendues sur une gare)
+  // Un remplacement est note au journal des changements (genre « etiquettes », liste relue apres coup) : la base de
+  // l'usine suit les etiquettes posees apres la pose (lignes du plan, 29/11/2026 ; avant, elle ne les relisait qu'au
+  // chargement d'une sauvegarde)
   tags(path, tags) {
     return withContext('tags', () => {
       const actor = requireActor(path);
-      if (tags) actorTagsSet(actor, tags);
+      if (tags) {
+        actorTagsSet(actor, tags);
+        if (journal.on) journalNote('etiquettes', { p: pathOrNull(actor), x: actorTags(actor) });
+      }
       return { tags: actorTags(actor) };
     });
   },
@@ -3617,50 +3914,87 @@ Object.assign(rpc.exports, {
   sphere(center, radius, material) {
     return withContext('sphere', (ctx) => sphereOnGameThread(ctx, center, radius, material));
   },
-  // Fantome de plan (voir ghostFollow) : parts = blocs du plan ; opts = { center: [u, v] (m), z (uu, altitude des rails),
-  // follow (suivi de la visee, oui par defaut), frame: {x, y, z, axis} (position fixe), material }. Remplace le precedent.
+  // Fantome de plan (voir ghostFollow) : parts = blocs du plan ; opts = { name (fantome a creer ou remplacer, 'plan' par
+  // defaut), center: [u, v] (m), z (uu, altitude des rails), frame: {x, y, z, axis} (position), follow (suivi de la visee,
+  // non par defaut : pose figee au point vise, utilisateur 27/11/2026), material }. Ne remplace que le fantome du meme nom ;
+  // le nouveau n'est pas choisi (bleu) ; il garde le choix s'il remplace le fantome choisi.
   ghost(parts, opts) {
     return withContext('ghost', (ctx) => {
       const o = opts || {};
-      ghostRemoveAll();
+      const name = String(o.name || 'plan');
+      const garde = ghostShared.active === name;
+      if (GHOSTS.has(name)) ghostRemoveOne(GHOSTS.get(name));
+      const g = ghostNew(name);
+      GHOSTS.set(name, g);
       const pawn = requirePawn(ctx);
-      const view = viewPoint(ctx), at = view.location;
+      const view = viewPoint(ctx);
       const material = o.material || SPHERE_MATERIAL;
-      for (let i = 0; i < parts.length; i++) {
-        const a = ghostSpawnBlock(pawn, material, at);
-        if (!ghost.half) ghost.half = ghostMeasure(a);
-        ghost.actors.push(a);
-      }
-      ghost.parts = parts;
-      ghost.center = o.center || [0, 0];
-      ghost.z = o.z != null ? o.z : 15000;
-      ghost.follow = o.follow !== false && !o.frame;
+      try {
+        for (let i = 0; i < parts.length; i++) {
+          const a = ghostSpawnBlock(pawn, material, view.location);
+          if (!ghostShared.half) ghostShared.half = ghostMeasure(a);
+          g.actors.push(a);
+        }
+      } catch (e) { ghostRemoveOne(g); throw e; }
+      g.parts = parts;
+      g.hit = parts.map(() => false);
+      g.check = o.check !== false;
+      const ko = loadObject(GHOST_RED), sel = loadObject(GHOST_YELLOW);
+      g.mats = isUObject(ko) ? { ok: loadObject(material), ko, sel: isUObject(sel) ? sel : null } : null;
+      if (!g.mats) send({ event: 'ghost.check.error', message: 'materiau rouge introuvable : ' + GHOST_RED });
+      else if (!g.mats.sel) send({ event: 'ghost.select.error', message: 'materiau jaune introuvable : ' + GHOST_YELLOW });
+      g.center = o.center || [0, 0];
+      g.z = o.frame ? o.frame.z : (o.z != null ? o.z : 15000);
+      g.follow = o.follow === true;
       // orientation initiale : les trains traversent les quais dans le sens du regard ; ensuite, la molette
-      ghost.axis = o.frame ? o.frame.axis : (((view.rotation.yaw + 180) % 360) + 360) % 360;
-      ghost.input = true;
-      ghostPlace(o.frame || { x: at.x, y: at.y, z: ghost.z, axis: ghost.axis });
+      g.axis = o.frame ? o.frame.axis : (((view.rotation.yaw + 180) % 360) + 360) % 360;
+      let at = o.frame;
+      if (!at) {
+        // pose figee : une fois au point vise (a defaut, devant le joueur)
+        const p = degRad(view.rotation.pitch), y = degRad(view.rotation.yaw);
+        const to = { x: view.location.x + 300000 * Math.cos(p) * Math.cos(y), y: view.location.y + 300000 * Math.cos(p) * Math.sin(y), z: view.location.z + 300000 * Math.sin(p) };
+        const t = trace(ctx, view.location, to);
+        const loc = t.blocked ? t.location : { x: view.location.x + 5000 * Math.cos(y), y: view.location.y + 5000 * Math.sin(y) };
+        at = { x: loc.x, y: loc.y, z: g.z, axis: g.axis };
+      }
+      ghostPlace(g, Object.assign({}, at, { z: g.z, axis: g.axis }));
+      if (garde) ghostSelect(name);
       pump.tickHooks.set('ghost', ghostFollow);
-      return { blocks: ghost.actors.length, follow: ghost.follow, frame: ghost.frame };
+      return ghostState(g);
     });
   },
-  // Reglages du fantome : { follow, z (uu), frame: {x, y, z, axis} } ; rend l'etat
+  // Reglages d'un fantome (name, sinon l'actif) : { follow, check, z (uu), axis, frame: {x, y, z, axis}, active (en faire
+  // le fantome actif) } ; rend l'etat
   ghostSet(opts) {
     return withContext('ghostSet', () => {
       const o = opts || {};
-      if (!ghost.actors.length) throw new Error('aucun fantome');
-      if (o.follow != null) ghost.follow = !!o.follow;
-      if (o.z != null) ghost.z = o.z;
-      if (o.axis != null) ghost.axis = ((o.axis % 360) + 360) % 360;
-      if (o.frame) { ghost.follow = false; ghost.z = o.frame.z; ghost.axis = o.frame.axis; }
-      if (ghost.frame) ghostPlace(Object.assign({}, o.frame || ghost.frame, { z: ghost.z, axis: ghost.axis }));
-      return { blocks: ghost.actors.length, follow: ghost.follow, z: ghost.z, axis: ghost.axis, center: ghost.center, frame: ghost.frame, input: ghost.input };
+      const g = ghostOf(o.name);
+      if (o.active === true) ghostSelect(g.name);
+      else if (o.active === false && ghostShared.active === g.name) ghostSelect(null);
+      if (o.follow != null) g.follow = !!o.follow;
+      if (o.check != null) { g.check = !!o.check; g.dirty = true; }
+      if (o.z != null) g.z = o.z;
+      if (o.axis != null) g.axis = ((o.axis % 360) + 360) % 360;
+      if (o.frame) { g.follow = false; g.z = o.frame.z; g.axis = o.frame.axis; }
+      if (g.frame) ghostPlace(g, Object.assign({}, o.frame || g.frame, { z: g.z, axis: g.axis }));
+      return ghostState(g);
     });
   },
-  ghostGet() {
-    return withContext('ghostGet', () => ({ blocks: ghost.actors.length, follow: ghost.follow, z: ghost.z, axis: ghost.axis, center: ghost.center, frame: ghost.frame, input: ghost.input }));
+  // Etat d'un fantome (name, sinon le choisi, a defaut le seul) ; sinon la liste : { blocks: 0, ghosts, active: null }
+  ghostGet(name) {
+    return withContext('ghostGet', () => {
+      if (name) return ghostState(ghostOf(name));
+      const g = GHOSTS.get(ghostShared.active) || (GHOSTS.size === 1 ? [...GHOSTS.values()][0] : null);
+      return g ? ghostState(g) : { blocks: 0, ghosts: [...GHOSTS.keys()], active: null };
+    });
   },
-  ghostRemove() {
-    return withContext('ghostRemove', () => ({ removed: ghostRemoveAll() }));
+  // Retire un fantome (name, sinon l'actif ; '*' : tous)
+  ghostRemove(name) {
+    return withContext('ghostRemove', () => {
+      if (name === '*') return { removed: ghostRemoveAll(), ghosts: [] };
+      const g = ghostOf(name);
+      return { name: g.name, removed: ghostRemoveOne(g), ghosts: [...GHOSTS.keys()] };
+    });
   },
   // Plan du jeu fait d'une liste de batiments, sans le gabarit du concepteur (utilisateur, 24/10/2026 : « c'est une limite
   // du concepteur, pas de la restitution ») : UFGCheatManager::Server_SaveDismantleSelectionToBlueprint_Implementation
@@ -3773,6 +4107,30 @@ Object.assign(rpc.exports, {
   },
   // Caisses de demontage (FGCrate) retirees avec leur contenu (utilisateur, 14/11/2026 : « y'a des crates un peu partout
   // aussi nettoie les ») ; refuse tout acteur qui n'est pas une caisse
+  // Gisements a miner a la main (AFGResourceDeposit) vides comme si le joueur les minait (ExtractResourceAndGiveToPlayer :
+  // le minerai va au joueur) jusqu'a IsDepositEmpty ; s'il ne se vide pas et detruire, acteur retire. Utilisateur,
+  // 02/12/2026 : « t'es pas capable de virer ces cailloux tout seul ? » (foreuses de N198 / N162 refusees, dep. 530 / 519).
+  // essai : lit seulement l'etat (vide, quantite par coup)
+  depositClear(paths, opts) {
+    return withContext('depositClear', (ctx) => {
+      const o = opts || {};
+      let character = requirePawn(ctx);
+      const cls = scanClass('Char_Player_C');
+      if (!cls.isNull() && !isA(character, cls)) character = actorsOfClass(ctx, cls).filter(isUObject)[0] || NULL;
+      if (character.isNull()) throw new Error('personnage du joueur introuvable');
+      return [].concat(paths).map((path) => {
+        const a = findObject(path);
+        if (!isUObject(a)) return { path, vide: true, raison: 'introuvable (deja vide ou retire)' };
+        const coup = native('depositMineAmount')(a);
+        if (o.essai) return { path, vide: native('depositEmpty')(a) !== 0, coup };
+        let n = 0;
+        while (native('depositEmpty')(a) === 0 && n < (o.max || 500)) { native('depositExtract')(a, character, Math.max(1, coup)); n++; }
+        const vide = native('depositEmpty')(a) !== 0;
+        const retire = !vide && o.detruire ? native('destroyActor')(a, 0, 1) !== 0 : false;
+        return { path, coups: n, coup, vide, retire };
+      });
+    });
+  },
   crateRemove(paths) {
     return withContext('crateRemove', () => {
       const crateClass = findFirstObject('FGCrate', native('uclassStaticClass')());
@@ -3928,7 +4286,14 @@ Object.assign(rpc.exports, {
         if (names.length !== 1) throw new Error(fn + ' : exports inattendus ' + JSON.stringify(names));
         NATIVE_SPECS[key] = ['game', names[0], 'float', ['pointer']];
       }
-      return { content: native('reservoirContent')(a), max: native('reservoirContentMax')(a) };
+      // contenu reel : boite de fluide (FFluidBox::GetContentInLiters), comme pipeFluid. GetFluidContent rend une valeur
+      // d'affichage figee loin du joueur (30/11/2026, tampon de l'eau rendue de S90 : 1 135,8 m3 avant et apres une purge du
+      // reseau, alors que sa boite de fluide disait 742 m3 et changeait d'un releve a l'autre) : gardee sous « affiche »
+      exportByPattern('fluidBoxContentL', 'game', /^\?GetContentInLiters@FFluidBox@@QEAAHXZ$/, 'int', ['pointer']);
+      let boite = null;
+      try { boite = native('fluidBoxContentL')(a.add(propertyOffset(native('getObjectClass')(a), 'mFluidBox'))) / 1000; } catch (e) { /* sans boite reflechie */ }
+      const affiche = native('reservoirContent')(a);
+      return { content: boite !== null ? boite : affiche, max: native('reservoirContentMax')(a), affiche };
     });
   },
   // Contenu et debit d'elements de tuyauterie (tuyaux, jonctions, pompes, reservoirs), comme la fenetre du jeu

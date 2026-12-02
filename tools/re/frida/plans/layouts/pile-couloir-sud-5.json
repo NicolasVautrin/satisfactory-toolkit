@@ -1,0 +1,50 @@
+{
+ "nom": "couloir-sud-5",
+ "colonnes": [
+  {
+   "x": -10409,
+   "y": 117983,
+   "base": 21600
+  },
+  {
+   "x": -10409,
+   "y": 122783,
+   "base": 21600
+  }
+ ],
+ "lignes": [
+  {
+   "id": "cc",
+   "etage": 1,
+   "de": "Build_ConveyorAttachmentMerger_C_2147351877.Output1",
+   "entree": 0,
+   "sortie": 1,
+   "a": "Build_ConveyorAttachmentMerger_C_2147351853.Input1",
+   "plan": [
+    "cc:S207E187>S181O168"
+   ]
+  },
+  {
+   "id": "soufre-s220",
+   "etage": 3,
+   "entree": 0,
+   "sortie": 1,
+   "de": "Build_ConveyorAttachmentMerger_C_2145609445.Output1",
+   "a": "Build_ConveyorAttachmentMerger_C_2145609411.Input1",
+   "plan": [
+    "Sulfur:S220E91>S222O139"
+   ]
+  },
+  {
+   "id": "uranium",
+   "etage": 5,
+   "entree": 0,
+   "sortie": 1,
+   "de": "Build_ConveyorAttachmentMerger_C_2147407690.Output1",
+   "a": "Build_ConveyorAttachmentMerger_C_2147407674.Input1",
+   "plan": [
+    "Uranium:S92E38>S222O139"
+   ]
+  }
+ ]
+}

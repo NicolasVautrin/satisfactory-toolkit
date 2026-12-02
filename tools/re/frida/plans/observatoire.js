@@ -5,7 +5,8 @@
 // Build_PowerLine_C.mMaxLength = 10 000 ; le hoverpack se raccroche a moins de 62 m), 20 cm a l'ouest de l'axe, tournees a
 // l'ouest, reliees par des cables verticaux ; la prise la plus basse qui a un poteau ou une prise alimente a moins de
 // 100 m y est cablee. Sol lu dans la base geographique (geo-agent.js) au point de la tour.
-// usage : node observatoire.js <nom> (--balise <motif> | --point x,y) [--haut <m>] [--dry]
+// usage : node observatoire.js <nom> (--balise <motif> | --point x,y) [--haut <m>] [--relais "x,y[,z];..."] [--dry]
+//         --relais : chaine de poteaux Mk3 imposee, de la source vers la tour (au-dela de 200 m, ou pour suivre un couloir)
 //         etat : observatoire-<nom>-state.json (non versionne) ; etiquettes circuit:observatoire-<nom>
 'use strict';
 const fs = require('fs');
@@ -57,7 +58,7 @@ async function reseau(at) {
   const items = (await rpc('scan', 'FGBuildablePowerPole', at, RESEAU_MAX, 60, {})).items.filter((i) => !mine.has(i.path));
   for (const it of items) {
     const p = await rpc('power', it.path);
-    if (p.circuitId > 0 && p.wires < p.maxWires) return { path: it.path, d: Math.round(it.distance / 100) };
+    if (p.circuitId >= 0 && p.wires < p.maxWires) return { path: it.path, d: Math.round(it.distance / 100) };
   }
   return null;
 }
@@ -96,6 +97,35 @@ async function reseau(at) {
   for (const zp of zs) prises.push(await build('prise ' + Math.round(zp / 100), OUTLET, { x: X - 20, y: Y, z: zp }, 180, PRISE));
   etiquettes('circuit:observatoire-' + NOM, 'role:cable');
   for (let i = 0; i + 1 < prises.length; i++) await cable('cable ' + Math.round(zs[i] / 100) + ' > ' + Math.round(zs[i + 1] / 100), prises[i], prises[i + 1]);
+  if (opt('relais')) {
+    // chaine imposee (S257, 29/11/2026 : poteau alimente le plus proche a 284 m, au-dela du relais unique a 200 m, et
+    // trajet a garder dans les couloirs de l'implantation) : poteaux Mk3 aux points donnes, de la source vers la tour (sol
+    // de la base geographique sauf z donne), cables de proche en proche ; le premier au poteau alimente le plus proche (a
+    // moins de 100 m), le dernier a la prise la plus proche
+    const pts = [];
+    for (const s of opt('relais').split(';')) {
+      const [x, y, zz] = s.split(',').map(Number);
+      const zg = Number.isFinite(zz) ? zz : await require('./geo-agent').call('ground', x, y, 100000, -60000);
+      if (zg === null || zg === undefined) throw new Error('pas de sol sous le relais (' + x / 100 + ' ; ' + y / 100 + ')');
+      pts.push({ x, y, z: Math.round(zg) });
+    }
+    const d3 = (a, b) => Math.round(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) / 100);
+    const last = pts[pts.length - 1], P = (zp) => ({ x: X, y: Y, z: zp });
+    const iP = zs.reduce((b, zp, i) => (d3(last, P(zp)) < d3(last, P(zs[b])) ? i : b), 0);
+    const portees = [...pts.slice(1).map((p, i) => d3(pts[i], p)), d3(last, P(zs[iP]))];
+    console.log('relais'.padEnd(28), pts.map((p) => '(' + p.x / 100 + ' ; ' + p.y / 100 + ' ; ' + p.z / 100 + ')').join(' '), '; portees', portees.join(' / '), 'm');
+    if (portees.some((d) => d > 95)) throw new Error('portee de cable de plus de 95 m dans la chaine : ' + portees.join(' / '));
+    const src = await reseau(pts[0]);
+    if (!src) throw new Error('aucun poteau alimente a moins de 100 m du premier relais');
+    console.log('source'.padEnd(28), short(src.path), 'a', src.d, 'm ; prise', Math.round(zs[iP] / 100), 'm');
+    etiquettes('circuit:observatoire-' + NOM, 'role:relais');
+    const R = [];
+    for (const [i, p] of pts.entries()) R.push(await build('relais ' + i, 'Recipe_PowerPoleMk3_C', p, 0, AIR));
+    etiquettes('circuit:observatoire-' + NOM, 'role:cable');
+    await cable('cable relais 0 > reseau', R[0], src.path);
+    for (let i = 0; i + 1 < R.length; i++) await cable('cable relais ' + i + ' > ' + (i + 1), R[i], R[i + 1]);
+    await cable('cable reseau', R[R.length - 1], prises[iP]);
+  } else {
   // reseau : le couple prise / poteau alimente le plus proche (a moins de 100 m ; un cable a la limite peut etre refuse)
   let best = null;
   for (let i = prises.length - 1; i >= 0; i--) {
@@ -111,7 +141,7 @@ async function reseau(at) {
     const mine = new Set(Object.values(st.actors));
     const items = (await rpc('scan', 'FGBuildablePowerPole', { x: X, y: Y, z: Z_SOL }, 2 * RESEAU_MAX, 80, {})).items.filter((i) => !mine.has(i.path));
     let src = null;
-    for (const it of items) { const p = await rpc('power', it.path); if (p.circuitId > 0 && p.wires < p.maxWires) { src = it; break; } }
+    for (const it of items) { const p = await rpc('power', it.path); if (p.circuitId >= 0 && p.wires < p.maxWires) { src = it; break; } }
     if (!src) throw new Error('aucun poteau alimente a moins de 200 m');
     const s = src.location, mx = Math.round((X + s.x) / 2), my = Math.round((Y + s.y) / 2);
     const zg = await require('./geo-agent').call('ground', mx, my, 100000, -60000);
@@ -125,7 +155,8 @@ async function reseau(at) {
     await cable('cable relais > reseau', R, src.path);
     await cable('cable reseau', R, prises[iP]);
   }
+  }
   if (!st.links['cable reseau'] && !DRY) throw new Error('aucun poteau alimente a moins de 100 m d\'une prise');
-  if (!DRY) { const p = await rpc('power', prises[0]); console.log('prise du sommet'.padEnd(28), 'circuit', p.circuitId, p.circuitId > 0 ? '(alimentee)' : 'NON ALIMENTEE'); }
+  if (!DRY) { const p = await rpc('power', prises[0]); console.log('prise du sommet'.padEnd(28), 'circuit', p.circuitId, p.circuitId >= 0 ? '(alimentee)' : 'NON ALIMENTEE'); }
   process.exit(process.exitCode || 0);
 })().catch((e) => { console.error('ECHEC :', e.message); process.exit(1); }).finally(() => etiquettes());

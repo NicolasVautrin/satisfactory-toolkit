@@ -54,6 +54,12 @@ Ces règles viennent de l'utilisateur ou d'incidents réels. La raison suit chaq
 
   `tracer.js` le fait seul. Un relevé loin du joueur sans streaming ne voit pas les rochers : il ne prouve jamais l'absence d'obstacle. Le 27/10/2026, j'ai conclu « rien au-dessus de l'eau » dans un chenal traversé par des arches. L'utilisateur : « pour ça tu as le streaming, je devrais pas avoir à te le rappeler ».
 - **Contrôler après chaque pose, puis dire ce qui est vérifié et ce qui est déduit.** Le jeu peut construire sans raccorder, sans erreur. Un raccord pris ne prouve pas la géométrie : l'outil inscrit les raccords de force. Contrôler aussi les hauteurs des bouts (ascenseurs posés à l'envers, 13/11/2026, « t'as complètement foiré le trieur »). Contrôles : `verif-plan.js` pour les voies, `fg.js rails`, `fg.js call power <acteur>` pour le courant, recensement des bâtiments.
+- **Fluide rendu par des machines dans un réseau d'extracteurs** : la sortie du tampon surélevé doit passer devant l'extracteur.
+  - Les machines poussent leur fluide rendu dans une pompe, qui le monte dans le tampon : la pompe est à l'entrée du tampon seulement.
+  - La sortie du tampon alimente les consommateurs par gravité, sans pompe. Ses raccords sont à 12 m au moins au-dessus des lignes servies.
+  - L'extracteur reste branché sur les consommateurs, mais sa poussée doit s'arrêter sous les raccords du tampon et au-dessus des consommateurs. Il pousse de 10 m ; une pompe Mk1 ajoute 20 m au-dessus d'elle, une Mk2 50 m.
+  - L'utilisateur, le 29/11/2026 : « le principe c'est que la sortie du tampon soit prioritaire sur l'extracteur d'eau car pousse plus fort ».
+  - Sinon l'extracteur met le réseau sous une pression qui bloque la sortie des machines, qui ne poussent que de 10 m, et il reflue dans le tampon. Constaté à S90 : une pompe Mk2 sur la colonne de l'extracteur poussait l'eau à 39 m, au-dessus du tampon à 20 m ; la chaîne de l'alclad s'était arrêtée.
 - **Mesurer un débit seulement dans des conditions qui le rendent fiable**, posées avant de lancer la mesure. Un moniteur ne mesure que ce qui passe : si quelque chose bloque en aval, il mesure ce blocage. Utilisateur, 13/11/2026 : « tu peux pas faire de mesure si les tampons sont pleins », puis « tu dois être capable de comprendre les conditions à atteindre pour obtenir des mesures fiables ». Conditions à tenir sur toute la fenêtre :
   - **aval libre** : aucun tampon ni quai plein entre le moniteur et la consommation. Garder les tampons sous un seuil qui laisse la place de ce qui arrive entre deux relevés, par exemple 3 000 sur 4 800 avec des relevés toutes les 30 s (`removeItems`, avec l'accord de l'utilisateur) ;
   - **source pleine** quand on mesure ce qu'une tournée peut porter : tampon de chargement plein ;
@@ -124,6 +130,31 @@ node reseau.js [<piece>]                           # reseau d'une piece (sans pi
 node registre.js ...                               # reseaux nommes (nommer, voir, verifier)
 ```
 
+## Le plan de la carte et le terrain : `plans/plan.js`
+
+Le plan de la carte (sites, gisements, lignes du plan) est un graphe dans la même base, à côté du réel. Toute question « que porte ce tronçon », « qu'est-ce qui manque à ce site », « où sont les têtes libres » se lit là, sans décoder le JSON du plan ni fouiller les fichiers d'état. L'utilisateur, le 29/11/2026 : « tu passe bcp de temps a t'y retrouver », puis « le plan c'est la théorie, et ensuite y'a la pratique, comment concilier les 2 ».
+
+```bash
+node plan.js site S165O195 [--detail]      # types du plan, entrees / sorties / lignes de passage, etat de chacune
+node plan.js troncon S52O76 S64O145        # lignes du plan a porter sur le troncon (sens), ce qui est pose
+node plan.js ligne "^Uranium:S52"          # chemin, pieces, morceaux, tetes et bouts libres (position, cap)
+node plan.js manque S165O195               # lignes d'entree non raccordees, sources absentes, en remontant
+node plan.js libres S113O160 [rayon m]     # tetes et bouts libres des lignes du plan
+node plan.js reseau <piece> [--jeu]        # reseau d'une piece (ou reseaux d'une machine) : entrees / sorties branchees ou
+                                           #   libres, lignes du plan ; --jeu : objets portes, productivite des machines des bords
+node plan.js reseaux S165O195 [--jeu]      # un resume par reseau portant les lignes du plan du site
+node plan.js ecarts [--tout]               # plan sans pratique, pratique sans plan, ecarts de valeur
+node plan.js accepter <cle> <genre> <raison>   # ecart decide avec l'utilisateur (debit, trace, implantation...)
+node plan.js implanter module:<x> site <noeud> | couloir | ancien   # rattacher un module au plan
+```
+
+- **Clé d'une ligne du plan** : `<objet>:<de>><vers>`, par exemple `Uranium:S52O76>S165O195`. Les pièces qui la portent ont l'étiquette `ligne:<clé>`, sauvée avec la partie.
+- **Sites voisins d'abord** : avant de fixer un couloir, `plan.js voisins <layout>` liste les sites du plan près de son axe. Un gros site non modélisé se modélise avant (implantation, hologramme, `plan.js implanter`), puis le couloir se place en fonction de lui : « quand les lignes passent sur des troncs proches de gros sites non modélisés, il faut modéliser les sites ».
+- **Déclarer, ne pas deviner** : un nouveau couloir part de `plan.js troncon` ; chaque ligne de son plan de pile reçoit le champ `"plan": [clés]` (`[]` pour une ligne interne au site). `pile-convoyeurs.js` pose alors `ligne:` sur chaque tronçon. Ensuite `plan.js etiqueter <layout> --appliquer` (bouts) et `plan.js propager --appliquer`, qui étend les étiquettes le long des raccords (relais, ascenseurs, descentes) jusqu'aux machines. L'appartenance d'une ligne n'est jamais déduite de la proximité : « c'est un peu bancal ton fonctionnement par bulle non ? ».
+- **Nouveau plan** : `plan.js charger <fichier>`. Les clés restent stables tant que l'objet, la source et la destination ne changent pas ; `ecarts` liste les étiquettes devenues orphelines.
+- Les étiquettes posées par l'agent après la pose (`tags`) passent par son journal ; la base les suit (événement `etiquettes`).
+- **Objets sur un convoyeur** : `mNumItems` d'une chaîne de convoyeurs est sa capacité, pas son contenu. Les objets se comptent par `mLeadItemIndex` / `mTailItemIndex` (−1 : vide), ce que fait `plan.js reseau --jeu`.
+
 Relevés de relief, de rochers et de bâtiments pour un tracé : toujours avec la base géographique, `TRACER_AGENT=geo` devant `tracer.js` (carte, coupe, convoyeur, rail) et devant tout script qui relève via `tracer.js` (`routeur-air.js`, axe de `pile-convoyeurs.js`). L'agent du jeu reste le défaut de `tracer.js` : une carte de 1,2 km a pris plus de 10 min en jeu, contre 47 s avec la base.
 
 ## Où trouver le détail
@@ -133,6 +164,7 @@ Relevés de relief, de rochers et de bâtiments pour un tracé : toujours avec l
 | Commandes `fg.js` en détail : repères `@u,v,z`, `bounds`, répartiteur intelligent, sauvegarde, RPC utiles | `references/commandes.md` |
 | Voies ferrées : `railplan.js`, raccords à distance et `railLink`, blocs et écarts, gare de triage, modèle de gare, hélices ; trains, horaires et tournées (`trains.js`) | `references/rails.md` |
 | Convoyeurs, ascenseurs, répartiteurs, pompes, hauteur des poteaux : `beltline.js` ; chantier de foreuses autour d'une gare, dans l'ordre : carte du relief (`tracer.js carte`), foreuses orientées (`foreuses.js`), plan groupé des lignes (`lignes-gare.js`), courant après les convoyeurs (`courant.js`) | `references/convoyeurs.md` |
+| **Accroches : distances entre relais, bras d'ascenseur, chaînes d'ascenseurs bras contre bras, tolérances, garde des raccords, connecteurs des machines** | `references/accroches.md` |
 | Piles de machines : `pile.js` | `references/piles.md` |
 | Distance au joueur, téléportation, relief, électricité, tours radar | `references/pieges.md` |
 | Scripts de chantier (complexes, modules, gares, eau, tours) et outils annexes | `references/chantiers.md` |

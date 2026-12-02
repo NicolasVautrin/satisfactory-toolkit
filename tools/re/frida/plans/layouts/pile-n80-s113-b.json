@@ -1,0 +1,200 @@
+{
+ "nom": "n80-s113-b",
+ "colonnes": [
+  {
+   "x": -163500,
+   "y": -5000,
+   "base": 29000
+  },
+  {
+   "x": -159192,
+   "y": -3341,
+   "base": 29000
+  },
+  {
+   "x": -154883,
+   "y": -1682,
+   "base": 29000
+  },
+  {
+   "x": -150575,
+   "y": -23,
+   "base": 29000
+  },
+  {
+   "x": -149460,
+   "y": 4122,
+   "base": 29000
+  },
+  {
+   "x": -148345,
+   "y": 8266,
+   "base": 29000
+  },
+  {
+   "x": -147230,
+   "y": 12411,
+   "base": 29000
+  },
+  {
+   "x": -146115,
+   "y": 16555,
+   "base": 29000
+  },
+  {
+   "x": -145000,
+   "y": 20700,
+   "base": 29000
+  },
+  {
+   "x": -145000,
+   "y": 25250,
+   "base": 29000
+  },
+  {
+   "x": -145000,
+   "y": 29800,
+   "base": 29000
+  },
+  {
+   "x": -145000,
+   "y": 34350,
+   "base": 29000
+  },
+  {
+   "x": -145000,
+   "y": 38900,
+   "base": 29000
+  },
+  {
+   "x": -145000,
+   "y": 43450,
+   "base": 29000
+  },
+  {
+   "x": -145000,
+   "y": 48000,
+   "base": 29000
+  },
+  {
+   "x": -146715,
+   "y": 52155,
+   "base": 29000
+  },
+  {
+   "x": -148430,
+   "y": 56310,
+   "base": 29000
+  },
+  {
+   "x": -149256,
+   "y": 60634,
+   "base": 29000
+  },
+  {
+   "x": -150082,
+   "y": 64957,
+   "base": 29000
+  },
+  {
+   "x": -150908,
+   "y": 69281,
+   "base": 29000
+  },
+  {
+   "x": -151735,
+   "y": 73605,
+   "base": 29000
+  },
+  {
+   "x": -152561,
+   "y": 77928,
+   "base": 29000
+  },
+  {
+   "x": -153387,
+   "y": 82252,
+   "base": 29000
+  },
+  {
+   "x": -156388,
+   "y": 85126,
+   "base": 29000
+  },
+  {
+   "x": -159389,
+   "y": 88000,
+   "base": 29000
+  }
+ ],
+ "lignes": [
+  {
+   "id": "rq",
+   "etage": 1,
+   "entree": 0,
+   "sortie": 24,
+   "de": "Build_ConveyorAttachmentMerger_C_2145558442.Output1",
+   "a": "Build_ConveyorAttachmentMerger_C_2145558416.Input1",
+   "plan": [
+    "RawQuartz:N144O172>S165O195",
+    "RawQuartz:N144O172>S222O139"
+   ]
+  },
+  {
+   "id": "sta",
+   "etage": 3,
+   "entree": 0,
+   "sortie": 3,
+   "de": "Build_ConveyorAttachmentMerger_C_2145558395.Output1",
+   "a": "Build_ConveyorAttachmentMerger_C_2145558373.Input1",
+   "plan": [
+    "sta:N108O195>S8O1"
+   ]
+  },
+  {
+   "id": "sam",
+   "etage": 5,
+   "entree": 0,
+   "sortie": 3,
+   "de": "Build_ConveyorAttachmentMerger_C_2145558350.Output1",
+   "a": "Build_ConveyorAttachmentMerger_C_2145558329.Input1",
+   "plan": [
+    "SAM:N142O182>S25E16"
+   ]
+  },
+  {
+   "id": "sam300",
+   "etage": 7,
+   "entree": 8,
+   "sortie": 3,
+   "de": "Build_ConveyorAttachmentMerger_C_2145558305.Output1",
+   "a": "Build_ConveyorAttachmentMerger_C_2145558282.Input1",
+   "plan": [
+    "SAM:S21O144>S25E16"
+   ]
+  },
+  {
+   "id": "uranium",
+   "etage": 3,
+   "entree": 22,
+   "sortie": 24,
+   "de": "Build_ConveyorAttachmentMerger_C_2147469166.Output1",
+   "a": "Build_ConveyorAttachmentMerger_C_2145558230.Input1",
+   "plan": [
+    "Uranium:S52O76>S165O195"
+   ]
+  },
+  {
+   "id": "cuivre",
+   "etage": 5,
+   "entree": 24,
+   "sortie": 22,
+   "de": "Build_ConveyorAttachmentMerger_C_2145558212.Output1",
+   "a": "Build_ConveyorAttachmentMerger_C_2147469109.Input1",
+   "plan": [
+    "Copper:S109O157>S62O101",
+    "Copper:S113O160>S62O101"
+   ]
+  }
+ ]
+}

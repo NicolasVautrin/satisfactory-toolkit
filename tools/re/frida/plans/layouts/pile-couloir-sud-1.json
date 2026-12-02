@@ -1,0 +1,94 @@
+{
+ "nom": "couloir-sud-1",
+ "colonnes": [
+  {
+   "x": 171360,
+   "y": 210481,
+   "base": 8200
+  },
+  {
+   "x": 169000,
+   "y": 210481,
+   "base": 8200
+  },
+  {
+   "x": 169000,
+   "y": 205783,
+   "base": 8200
+  },
+  {
+   "x": 169000,
+   "y": 201084,
+   "base": 8200
+  },
+  {
+   "x": 169000,
+   "y": 196386,
+   "base": 8200
+  },
+  {
+   "x": 169000,
+   "y": 191688,
+   "base": 8200
+  },
+  {
+   "x": 169000,
+   "y": 186990,
+   "base": 8200
+  },
+  {
+   "x": 169000,
+   "y": 182291,
+   "base": 8200
+  },
+  {
+   "x": 169000,
+   "y": 177593,
+   "base": 8200
+  },
+  {
+   "x": 169000,
+   "y": 172895,
+   "base": 8200
+  },
+  {
+   "x": 169000,
+   "y": 168197,
+   "base": 8200
+  },
+  {
+   "x": 169000,
+   "y": 163498,
+   "base": 8200
+  },
+  {
+   "x": 169000,
+   "y": 158800,
+   "base": 8200
+  }
+ ],
+ "lignes": [
+  {
+   "id": "cc",
+   "etage": 1,
+   "de": "Build_ConveyorAttachmentMerger_C_2147352049.Output1",
+   "entree": 0,
+   "sortie": 12,
+   "a": "Build_ConveyorAttachmentMerger_C_2147352031.Input1",
+   "plan": [
+    "cc:S207E187>S181O168"
+   ]
+  },
+  {
+   "id": "soufre-s220",
+   "etage": 3,
+   "entree": 4,
+   "sortie": 12,
+   "de": "Build_ConveyorLiftMk6_C_2145610014.ConveyorAny1",
+   "a": "Build_ConveyorAttachmentMerger_C_2145609775.Input1",
+   "plan": [
+    "Sulfur:S220E91>S222O139"
+   ]
+  }
+ ]
+}

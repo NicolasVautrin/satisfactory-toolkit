@@ -152,6 +152,10 @@ const NATIVE_SPECS = {
   setActorTransform: ['engine', '?SetActorTransform@AActor@@QEAA_NAEBU?$TTransform@N@Math@UE@@_NPEAUFHitResult@@W4ETeleportType@@@Z',
     'uint8', ['pointer', 'pointer', 'int', 'pointer', 'int']],
   destroyActor: ['engine', '?Destroy@AActor@@QEAA_N_N0@Z', 'uint8', ['pointer', 'int', 'int']],
+  // Gisements a miner a la main (AFGResourceDeposit) : minage comme le joueur, etat vide, quantite par coup
+  depositExtract: ['game', '?ExtractResourceAndGiveToPlayer@AFGResourceDeposit@@UEAAXPEAVAFGCharacterPlayer@@H@Z', 'void', ['pointer', 'pointer', 'int']],
+  depositEmpty: ['game', '?IsDepositEmpty@AFGResourceDeposit@@QEAA_NXZ', 'uint8', ['pointer']],
+  depositMineAmount: ['game', '?GetMineAmount@AFGResourceDeposit@@QEAAHXZ', 'int', ['pointer']],
   teleportTo: ['engine', '?TeleportTo@AActor@@UEAA_NAEBU?$TVector@N@Math@UE@@AEBU?$TRotator@N@34@_N2@Z',
     'uint8', ['pointer', 'pointer', 'pointer', 'int', 'int']],
   setControlRotation: ['engine', '?SetControlRotation@AController@@UEAAXAEBU?$TRotator@N@Math@UE@@@Z', 'void', ['pointer', 'pointer']],
@@ -341,6 +345,24 @@ const NATIVE_SPECS = {
   inventoryRemove: ['game', '?Remove@UFGInventoryComponent@@QEAAXV?$TSubclassOf@VUFGItemDescriptor@@@@H@Z', 'void', ['pointer', 'pointer', 'int']],
   inventoryNumItems: ['game', '?GetNumItems@UFGInventoryComponent@@QEBAHV?$TSubclassOf@VUFGItemDescriptor@@@@@Z',
     'int', ['pointer', 'pointer']],
+  // Reglages d'affichage du moteur (utilisateur, 01/12/2026 : « t'as moyen de le positionner avec l'agent ? », jeu en
+  // fenetre) : EWindowMode 0 plein ecran, 1 plein ecran fenetre (sans bordure), 2 fenetre
+  gusGet: ['engine', '?GetGameUserSettings@UGameUserSettings@@SAPEAV1@XZ', 'pointer', []],
+  gusGetFullscreenMode: ['engine', '?GetFullscreenMode@UGameUserSettings@@QEBA?AW4Type@EWindowMode@@XZ', 'int', ['pointer']],
+  gusSetFullscreenMode: ['engine', '?SetFullscreenMode@UGameUserSettings@@QEAAXW4Type@EWindowMode@@@Z', 'void', ['pointer', 'int']],
+  // ApplyResolutionSettings appele depuis l'agent : « system error » (01/12/2026) ; on passe par la fonction qu'il appelle
+  // lui-meme, FSystemResolution::RequestResolutionChange (statique, entiers seulement)
+  sysResRequest: ['engine', '?RequestResolutionChange@FSystemResolution@@SAXHHW4Type@EWindowMode@@@Z', 'void', ['int', 'int', 'int']],
+  // RequestResolutionChange seul ne redimensionnait pas la fenetre (01/12/2026) : le viewport du jeu, comme le fait le
+  // moteur pour r.SetRes (FSceneViewport::ResizeFrame)
+  gameViewportGet: ['engine', '?GetGameViewport@UGameViewportClient@@QEAAPEAVFSceneViewport@@XZ', 'pointer', ['pointer']],
+  sceneViewportResizeFrame: ['engine', '?ResizeFrame@FSceneViewport@@UEAAXIIW4Type@EWindowMode@@@Z', 'void', ['pointer', 'uint32', 'uint32', 'int']],
+  gusConfirmVideoMode: ['engine', '?ConfirmVideoMode@UGameUserSettings@@UEAAXXZ', 'void', ['pointer']],
+  gusSave: ['engine', '?SaveSettings@UGameUserSettings@@UEAAXXZ', 'void', ['pointer']],
+  // Retire l'objet d'indice donne d'une chaine de convoyeurs (TSubclassOf passe par adresse) : purge d'une ligne sans
+  // demontage (01/12/2026)
+  chainRemoveItemAt: ['game', '?Factory_RemoveItemAt@AFGConveyorChainActor@@QEAAXHV?$TSubclassOf@VUFGItemDescriptor@@@@@Z',
+    'void', ['pointer', 'int', 'pointer']],
   // Non virtuelle : n'appeler que sur un AFGWireHologram (verifie via la vtable de Construct)
   wireHologramSetConnection: ['game', '?SetConnection@AFGWireHologram@@QEAAXHPEAVUFGCircuitConnectionComponent@@@Z',
     'void', ['pointer', 'int', 'pointer']],

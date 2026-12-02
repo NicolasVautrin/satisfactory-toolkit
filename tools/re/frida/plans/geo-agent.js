@@ -44,6 +44,12 @@ const CACHE = path.join(__dirname, 'cache', 'geo');
 const DREG = path.join(CACHE, 'regions-' + LOD + '-v' + VERSION);
 // sans collision en jeu (cascades, plans, vegetation d'instances) ; les arbres geants (TitanTree), eux, arretent les rayons
 const SANS = /Waterfall|Grass|Bush|Fern|Flower|Foliage|^Plane$|^None$/i;
+// GEO_SANS_CIMES=1 : feuillage des arbres geants (TitanTree_Leaves) ignore par les rayons et les boites, au moment du contact
+// (regions sur disque inchangees). Pour chercher une voie sous une canopee : anneau de la zone 12 (23/11/2026), sol a 100 m,
+// voie a 125 m, cime a 195-220 m prise pour le relief par le traceur (depart « dans un obstacle »). Valider ensuite SANS
+// cette option (gabarit balaye contre le feuillage) ; la pose en jeu juge chaque rail.
+const SANS_CIMES = process.env.GEO_SANS_CIMES ? /TitanTree_Leaves/i : null;
+const cime = (R, tri) => { if (!SANS_CIMES) return false; const s = R.src[Math.floor(R.geom.index.array[tri * 3] / 3)]; return s !== 0 && SANS_CIMES.test(R.noms[s] || ''); };
 
 let L = null;
 const stats = { regions: 0, construites: 0, lues: 0, triangles: 0, rayons: 0, construction: 0, lecture: 0, rayonsMs: 0 };
@@ -192,7 +198,9 @@ function premier(from, to) {
   let best = null;
   for (const R of Rs) {
     if (!R.bvh) continue;
-    const h = R.bvh.raycastFirst(ray, THREE.FrontSide, 0, len);
+    let h;
+    if (SANS_CIMES) { h = null; for (const c of R.bvh.raycast(ray, THREE.FrontSide, 0, len)) if (!cime(R, c.faceIndex) && (!h || c.distance < h.distance)) h = c; }
+    else h = R.bvh.raycastFirst(ray, THREE.FrontSide, 0, len);
     if (h && (!best || h.distance < best.distance)) { best = h; best.R = R; }
   }
   stats.rayonsMs += Date.now() - t0;
@@ -218,7 +226,7 @@ function boiteTouche(c, half, yawDeg, pitchDeg) {
     let hit = null;
     R.bvh.shapecast({
       intersectsBounds: (box) => obb.intersectsBox(box),
-      intersectsTriangle: (tri, ti) => { if (obb.intersectsTriangle(tri)) { hit = { R, ti, tri: tri.clone() }; return true; } return false; },
+      intersectsTriangle: (tri, ti) => { if (!cime(R, ti) && obb.intersectsTriangle(tri)) { hit = { R, ti, tri: tri.clone() }; return true; } return false; },
     });
     if (hit) return hit;
   }

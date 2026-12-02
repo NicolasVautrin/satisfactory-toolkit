@@ -23,7 +23,7 @@ async function brut(fn, ...args) {
 // demarrage, avant le chargement). Lecture : fg.js selection (piece visee), fg.js scan <classe> --tag <etiquette>.
 // FG_ETIQUETTES=circuit:x,role:y (variable d'environnement) : etiquettes d'un chantier pour un outil generique
 // (foreuses.js, beltline.js) qui n'en pose pas lui-meme.
-const CONSTRUIT = new Set(['build', 'buildAim', 'buildInFront', 'belt', 'rail', 'railLink', 'signal']);
+const CONSTRUIT = new Set(['build', 'buildAim', 'buildInFront', 'belt', 'liftFree', 'rail', 'railLink', 'signal']);
 const PLAN = 'plan:' + path.basename(process.argv[1] || 'inconnu').replace(/\.js$/, '');
 const ENV = (process.env.FG_ETIQUETTES || '').split(',').map((s) => s.trim()).filter(Boolean);
 let contexte = [];
@@ -33,11 +33,11 @@ const etiquettes = (...t) => { contexte = t.flat().filter(Boolean); };
 // et les foreuses sont a 250% » ; pressuriseurs de puits aussi) : setClock au-dela de 100 % refuse sur toute autre
 // machine (constructeurs, raffineries, melangeurs, fonderies, assembleuses, fabricants... toujours a 100 %). Pompes a
 // petrole sur gisement a 250 % comme les foreuses (utilisateur, 13/11/2026 : « 250 % comme les foreuses ») ; extracteurs
-// d'eau toujours a 100 %.
+// d'eau a 250 % aussi depuis le 21/11/2026 (« on va aussi passer les exctracteurs d'eau a 250% ca sera plus simple »).
 // Exceptions decidees par l'utilisateur, piece par piece : plans/cadence-250-exceptions.json ({ pieces: { chemin: raison } }),
 // relu a chaque appel (15/11/2026 : assembleuses et fabricants de plutonium du module 4 du nucleaire a 250 %, comme aux
 // modules 1 a 3).
-const CADENCE_250 = /Miner|FrackingSmasher|Generator|OilPump/;
+const CADENCE_250 = /Miner|FrackingSmasher|Generator|OilPump|WaterPump/;
 const EXCEPTIONS_250 = path.join(__dirname, 'cadence-250-exceptions.json');
 const exception250 = (p) => {
   try { return Object.prototype.hasOwnProperty.call(JSON.parse(fs.readFileSync(EXCEPTIONS_250, 'utf8')).pieces || {}, String(p)); } catch (e) { return false; }
@@ -76,7 +76,7 @@ async function demontageSuivi(fn, args) {
 
 async function call(fn, ...args) {
   if (fn === 'setClock' && Number(args[1]) > 1 && !CADENCE_250.test(String(args[0])) && !exception250(args[0])) {
-    throw new Error('setClock ' + args[1] + ' refuse sur ' + String(args[0]).split('.').pop() + ' : seules les foreuses, les pressuriseurs et les generateurs electriques vont au-dela de 100 % (regle de l\'utilisateur)');
+    throw new Error('setClock ' + args[1] + ' refuse sur ' + String(args[0]).split('.').pop() + ' : seules les foreuses, les pressuriseurs, les pompes a petrole, les extracteurs d\'eau et les generateurs vont au-dela de 100 % (regle de l\'utilisateur)');
   }
   // Demontage en lot : ascenseurs d'abord. Un ascenseur dont le batiment accroche (relais, machine) est demonte avant
   // lui est reconstruit par le jeu (nouvel acteur, meme place, bouts libres) : le 15/11/2026, les 8 ascenseurs des
@@ -102,8 +102,26 @@ async function call(fn, ...args) {
     try { await brut('tags', result.actor, [...new Set([PLAN, ...ENV, ...contexte, ...extra])]); } catch (e) { console.warn('ETIQUETTES NON POSEES sur ' + result.actor + ' : ' + e.message); }
     if (/ConveyorMonitor/.test(result.actor)) await fenetreMoniteur(result.actor);
     await faceAFace(result.actor);
+    await formeConvoyeur(result.actor);
   }
   return result;
+}
+
+// Forme des convoyeurs (utilisateur, 28/11/2026, capture de deux boucles en haut de colonnes d'ascenseurs : « tu check pas
+// la spline des belt que tu pose ? ») : le jeu accepte un convoyeur qui fait demi-tour ou une boucle quand ses deux bouts
+// regardent mal (bras d'ascenseur tourne de travers, poteau de pile oriente a l'envers). Apres chaque convoyeur construit,
+// sa spline (mSplineData) est relue et echantillonnee (forme-spline.js) : retour en arriere ou detour de plus de 1,5 fois
+// la corde -> convoyeur demonte, construction en echec.
+const { forme: formeSpline, defaut: defautSpline, depuisDump } = require('./forme-spline');
+async function formeConvoyeur(actor) {
+  if (!/Build_ConveyorBelt/.test(actor)) return;
+  let pts;
+  try { pts = depuisDump((await brut('dump', actor, 4, 50, ['mSplineData'])).mSplineData); } catch (e) { console.warn('FORME NON CONTROLEE sur ' + short(actor) + ' : ' + e.message); return; }
+  if (pts.length < 2) { console.warn('FORME NON CONTROLEE sur ' + short(actor) + ' : spline illisible'); return; }
+  const why = defautSpline(formeSpline(pts));
+  if (!why.length) return;
+  try { await brut('dismantle', actor, true); } catch (e) { /* signale ci-dessous */ }
+  throw new Error('convoyeur mal forme, ' + short(actor) + ' demonte : ' + why.join(', '));
 }
 
 // Raccords face a face (utilisateur, 14/11/2026 : « c'est pas la premiere fois que tu crees ce genre de glitch, comment

@@ -1,0 +1,195 @@
+{
+ "nom": "s181-s227",
+ "colonnes": [
+  {
+   "x": -172744,
+   "y": 180209,
+   "base": 6400
+  },
+  {
+   "x": -171620,
+   "y": 182991,
+   "base": 6400
+  },
+  {
+   "x": -169747,
+   "y": 187627,
+   "base": 6400
+  },
+  {
+   "x": -167874,
+   "y": 192263,
+   "base": 6400
+  },
+  {
+   "x": -165538,
+   "y": 196711,
+   "base": 6400
+  },
+  {
+   "x": -163201,
+   "y": 201160,
+   "base": 6400
+  },
+  {
+   "x": -160679,
+   "y": 205534,
+   "base": 6400
+  },
+  {
+   "x": -157879,
+   "y": 209795,
+   "base": 6400
+  },
+  {
+   "x": -153877,
+   "y": 212492,
+   "base": 6400
+  },
+  {
+   "x": -149802,
+   "y": 214836,
+   "base": 6400
+  },
+  {
+   "x": -145727,
+   "y": 217181,
+   "base": 6400
+  }
+ ],
+ "lignes": [
+  {
+   "id": "osc-transit",
+   "etage": 1,
+   "entree": 0,
+   "sortie": 10,
+   "de": "vide",
+   "a": "Build_ConveyorAttachmentMerger_C_2145986141.Input1",
+   "plan": [
+    "osc:S90O198>S222O139"
+   ]
+  },
+  {
+   "id": "quartz-transit",
+   "etage": 3,
+   "entree": 0,
+   "sortie": 10,
+   "de": "vide",
+   "a": "Build_ConveyorAttachmentMerger_C_2145986101.Input1",
+   "plan": [
+    "RawQuartz:N144O172>S222O139"
+   ]
+  },
+  {
+   "id": "or",
+   "etage": 5,
+   "entree": 10,
+   "sortie": 1,
+   "de": "Build_ConveyorAttachmentMerger_C_2145986061.Output1",
+   "a": "Build_ConveyorAttachmentMerger_C_2145986081.Input1",
+   "plan": [
+    "Gold:S227O132>S165O195"
+   ]
+  },
+  {
+   "id": "limiteurs",
+   "etage": 7,
+   "entree": 10,
+   "sortie": 1,
+   "de": "Build_ConveyorAttachmentMerger_C_2145986017.Output1",
+   "a": "Build_ConveyorAttachmentMerger_C_2145927846.Input1",
+   "plan": [
+    "lia:S222O139>S90O198"
+   ]
+  },
+  {
+   "id": "caoutchouc",
+   "etage": 9,
+   "entree": 10,
+   "sortie": 1,
+   "de": "Build_ConveyorAttachmentMerger_C_2145985973.Output1",
+   "a": "Build_ConveyorAttachmentMerger_C_2145985995.Input1",
+   "plan": [
+    "cao:S207E187>S90O198",
+    "cao:S207E187>S10O219"
+   ]
+  },
+  {
+   "id": "calcaire",
+   "etage": 11,
+   "entree": 10,
+   "sortie": 1,
+   "de": "Build_ConveyorAttachmentMerger_C_2145985929.Output1",
+   "a": "Build_ConveyorAttachmentMerger_C_2145985951.Input1",
+   "plan": [
+    "Stone:S153O89>S165O195"
+   ]
+  },
+  {
+   "id": "cc",
+   "etage": 13,
+   "entree": 10,
+   "sortie": 1,
+   "de": "Build_ConveyorAttachmentMerger_C_2145985881.Output1",
+   "a": "pile:pile-s181-arrivees.json",
+   "plan": [
+    "cc:S207E187>S181O168"
+   ]
+  },
+  {
+   "id": "fer-s222",
+   "etage": 15,
+   "de": "Build_ConveyorAttachmentMerger_C_2145780842.Output1",
+   "entree": 2,
+   "sortie": 10,
+   "a": "Build_ConveyorAttachmentMerger_C_2145783511.Input1",
+   "plan": [
+    "Iron:S182O163>S222O139"
+   ]
+  },
+  {
+   "id": "calcaire-s222",
+   "etage": 6,
+   "de": "Build_ConveyorAttachmentMerger_C_2145739491.Output1",
+   "entree": 7,
+   "sortie": 9,
+   "a": "Build_ConveyorAttachmentSplitter_C_2145739475.Input1",
+   "plan": [
+    "Stone:S202O157>S222O139"
+   ]
+  },
+  {
+   "id": "cuivre-s222",
+   "etage": 2,
+   "de": "Build_ConveyorLiftMk6_C_2145694332.ConveyorAny1",
+   "entree": 2,
+   "sortie": 9,
+   "a": "Build_ConveyorLiftMk6_C_2145735916.ConveyorAny0",
+   "plan": [
+    "Copper:S186O172>S222O139"
+   ]
+  },
+  {
+   "id": "rotors-s222",
+   "etage": 8,
+   "de": "pile:pile-s181-sud.json",
+   "entree": 2,
+   "sortie": 9,
+   "a": "Build_ConveyorLiftMk6_C_2145690713.ConveyorAny0",
+   "plan": [
+    "rot:S181O168>S222O139"
+   ]
+  },
+  {
+   "id": "ds-s222",
+   "etage": 10,
+   "de": "pile:pile-s181-sud.json",
+   "entree": 2,
+   "sortie": 9,
+   "a": "Build_ConveyorLiftMk6_C_2145690260.ConveyorAny0",
+   "plan": [
+    "ds:S181O168>S222O139"
+   ]
+  }
+ ]
+}

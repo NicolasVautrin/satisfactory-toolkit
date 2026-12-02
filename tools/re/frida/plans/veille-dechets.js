@@ -8,7 +8,9 @@ const fs = require('fs');
 const path = require('path');
 const { call } = require('./client');
 const MODULE = Number((process.argv.find((a) => /^--module=/.test(a)) || '--module=1').split('=')[1]);
-const st = JSON.parse(fs.readFileSync(path.join(__dirname, 'module' + MODULE + '-state.json'), 'utf8'));
+// --etat=<fichier> : etat d'un autre montage aux memes cles (« R1 0 centrale ») ; nucleaire de S165 : nuke-s165-state.json
+const ETAT = (process.argv.find((a) => /^--etat=/.test(a)) || '').split('=')[1];
+const st = JSON.parse(fs.readFileSync(path.join(__dirname, ETAT || 'module' + MODULE + '-state.json'), 'utf8'));
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const SEUIL = Number(args[0] || 10), PERIODE = Number(args[1] || 120) * 1000, MAX = Number(args[2] || 6) * 3600e3;
 const UNE = process.argv.includes('--une-fois');

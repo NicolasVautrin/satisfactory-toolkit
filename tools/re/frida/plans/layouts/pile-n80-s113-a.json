@@ -1,0 +1,131 @@
+{
+ "nom": "n80-s113-a",
+ "colonnes": [
+  {
+   "x": -177009,
+   "y": -79747,
+   "base": 9000
+  },
+  {
+   "x": -174259,
+   "y": -79747,
+   "base": 9000
+  },
+  {
+   "x": -171509,
+   "y": -79747,
+   "base": 9000
+  },
+  {
+   "x": -171075,
+   "y": -74912,
+   "base": 9000
+  },
+  {
+   "x": -170640,
+   "y": -70078,
+   "base": 9000
+  },
+  {
+   "x": -170206,
+   "y": -65243,
+   "base": 9000
+  },
+  {
+   "x": -169772,
+   "y": -60408,
+   "base": 9000
+  },
+  {
+   "x": -169337,
+   "y": -55574,
+   "base": 9000
+  },
+  {
+   "x": -168903,
+   "y": -50739,
+   "base": 9000
+  },
+  {
+   "x": -168468,
+   "y": -45905,
+   "base": 9000
+  },
+  {
+   "x": -168034,
+   "y": -41070,
+   "base": 9000
+  },
+  {
+   "x": -167600,
+   "y": -36235,
+   "base": 9000
+  },
+  {
+   "x": -167165,
+   "y": -31401,
+   "base": 9000
+  },
+  {
+   "x": -166731,
+   "y": -26566,
+   "base": 9000
+  },
+  {
+   "x": -165923,
+   "y": -21924,
+   "base": 9000
+  },
+  {
+   "x": -165115,
+   "y": -17283,
+   "base": 9000
+  },
+  {
+   "x": -164308,
+   "y": -12641,
+   "base": 9000
+  },
+  {
+   "x": -163500,
+   "y": -8000,
+   "base": 9000
+  }
+ ],
+ "lignes": [
+  {
+   "id": "rq",
+   "etage": 1,
+   "entree": 0,
+   "sortie": 17,
+   "de": "Build_ConveyorAttachmentMerger_C_2145559318.Output1",
+   "a": "Build_ConveyorAttachmentMerger_C_2145558545.Input1",
+   "plan": [
+    "RawQuartz:N144O172>S165O195",
+    "RawQuartz:N144O172>S222O139"
+   ]
+  },
+  {
+   "id": "sam",
+   "etage": 3,
+   "entree": 0,
+   "sortie": 17,
+   "de": "Build_ConveyorAttachmentMerger_C_2145558526.Output1",
+   "a": "Build_ConveyorAttachmentMerger_C_2145558506.Input1",
+   "plan": [
+    "SAM:N142O182>S25E16"
+   ]
+  },
+  {
+   "id": "sta",
+   "etage": 5,
+   "entree": 0,
+   "sortie": 17,
+   "de": "Build_ConveyorAttachmentMerger_C_2145558484.Output1",
+   "a": "Build_ConveyorAttachmentMerger_C_2145558462.Input1",
+   "plan": [
+    "sta:N108O195>S8O1"
+   ]
+  }
+ ]
+}

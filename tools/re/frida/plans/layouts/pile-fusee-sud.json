@@ -1,0 +1,92 @@
+{
+ "nom": "fusee-sud",
+ "note": "Couloir sud de la tour de carburant pour fusees (fusee-intrants.js, refait le 22/11/2026 au-dessus du niveau des extracteurs) : de la rive sud du lac (150 000 ; 232 000) vers l est le long de la tour, coin en deux colonnes a 45 deg, puis au nord en x 172 000 jusqu aux montees du nord-est ; pied en l air a -77,5 m. Etage 1 soufre (-74,5 m), 3 fer (-70,5 m, a contre-sens vers la colonne du fer de l atelier d acide), 6 charbon (-64,5 m) ; 2, 4 et 5 libres pour les voisins.",
+ "colonnes": [
+  {
+   "x": 150000,
+   "y": 232000,
+   "base": -7750
+  },
+  {
+   "x": 154000,
+   "y": 232000,
+   "base": -7750
+  },
+  {
+   "x": 158000,
+   "y": 232000,
+   "base": -7750
+  },
+  {
+   "x": 162000,
+   "y": 232000,
+   "base": -7750
+  },
+  {
+   "x": 166000,
+   "y": 232000,
+   "base": -7750
+  },
+  {
+   "x": 169500,
+   "y": 229500,
+   "base": -7750
+  },
+  {
+   "x": 172000,
+   "y": 227000,
+   "base": -7750
+  },
+  {
+   "x": 172000,
+   "y": 223000,
+   "base": -7750
+  },
+  {
+   "x": 172000,
+   "y": 219000,
+   "base": -7750
+  },
+  {
+   "x": 172000,
+   "y": 215500,
+   "base": -7750
+  },
+  {
+   "x": 172000,
+   "y": 212400,
+   "base": -7750
+  },
+  {
+   "x": 172000,
+   "y": 211600,
+   "base": -7750
+  }
+ ],
+ "lignes": [
+  {
+   "id": "soufre",
+   "etage": 1,
+   "de": "Build_ConveyorLiftMk6_C_2145316366.ConveyorAny1",
+   "entree": 0,
+   "sortie": 11,
+   "a": "Build_ConveyorAttachmentSplitter_C_2145374016.Input1"
+  },
+  {
+   "id": "charbon",
+   "etage": 6,
+   "de": "Build_ConveyorAttachmentMerger_C_2145354087.Output1",
+   "entree": 0,
+   "sortie": 10,
+   "a": "Build_ConveyorAttachmentSplitter_C_2145370871.Input1"
+  },
+  {
+   "id": "fer",
+   "etage": 3,
+   "de": "Build_ConveyorAttachmentMerger_C_2145353856.Output1",
+   "entree": 3,
+   "sortie": 1,
+   "a": "Build_ConveyorAttachmentMerger_C_2145345392.Input1"
+  }
+ ]
+}

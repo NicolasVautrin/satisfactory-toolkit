@@ -31,6 +31,12 @@
 //    d'un chargement a l'autre : eau_volume = volumes d'eau du jeu (FGWaterVolume : position, lacet, boite locale lue en
 //    jeu, plus petite que le vrai volume) ; eau_emplacement = emplacements d'extracteur d'eau (reseau de 20 m) juges en
 //    jeu par une pose a blanc, terrain charge (ok, rotation acceptee, refus du jeu, essais tournes) ;
+//  - plan de la carte en graphe (plan.js charger ; utilisateur, 29/11/2026 : « le stocker sous forme de graphe dans la
+//    base ? »), garde d'un chargement a l'autre : carte (nom, date, fichier du plan), carte_noeud (sites et gisements :
+//    id du plan, nom de carte S165O195, position, modules), carte_ligne (une ligne du plan : cle <objet>:<de>><vers>,
+//    debit, chemin ou saut), carte_etape (noeuds parcourus, dans l'ordre) ; pratique : implantation (etiquette de
+//    module -> site du plan, couloir, ou ancien), ecart_accepte (ecart decide entre le plan et le terrain, avec sa
+//    raison). Le lien plan <-> pieces : etiquette ligne:<cle> sur les pieces (plan.js) ;
 //  - journal : evenements appliques ; remplacement : retrait + ajout simultanes aux memes raccords (montee de gamme) ;
 //  - meta : releve courant (sauvegarde, date), dernier evenement applique.
 'use strict';
@@ -89,6 +95,15 @@ create table if not exists plan_flux(recette text, objet text, par_machine real,
 create table if not exists plan_extraction(objet text primary key, debit real);
 create table if not exists plan_sink(objet text primary key, debit real, points real);
 create table if not exists plan_generateur(genre text primary key, nombre real, flux text);
+create table if not exists carte(cle text primary key, valeur text);
+create table if not exists carte_noeud(id text primary key, nom text, x real, y real, genre text, modules integer, machines integer, types text);
+create index if not exists carte_noeud_nom on carte_noeud(nom);
+create table if not exists carte_ligne(cle text primary key, objet text, debit real, fluide integer, de text, vers text, genre text, famille text, longueur real);
+create table if not exists carte_etape(ligne text, rang integer, noeud text, primary key(ligne, rang));
+create index if not exists carte_etape_noeud on carte_etape(noeud);
+create table if not exists implantation(etiquette text primary key, genre text, noeud text, note text, t integer);
+create table if not exists ecart_accepte(cle text, genre text, note text, t integer, primary key(cle, genre));
+create table if not exists emprise(noeud text primary key, x real, y real, demi_u real, demi_v real, cap real, sol text, acces text, source text, t integer);
 create view if not exists plan_ecart as
   select r.recette, r.nom, r.machine, r.machines as plan, coalesce(b.n, 0) as en_place, coalesce(b.eq, 0) as equivalent,
     case when r.machines > 0 then coalesce(b.eq, 0) / r.machines end as couvert

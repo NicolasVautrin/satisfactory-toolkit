@@ -16,11 +16,14 @@
 //    blanc qu'aucun autre refus ne s'y ajoute.
 //
 // Plan (JSON) : { "nom", "colonnes": [{ "x", "y", "socle"?, "base"? }], "lignes": [{ "id", "etage", "de": "<acteur>.<connecteur>",
-//   "entree": <colonne>, "sortie": <colonne>, "a": "<acteur>.<connecteur>" }] }
+//   "entree": <colonne>, "sortie": <colonne>, "a": "<acteur>.<connecteur>", "plan"?: ["<cle>", ...] }] }
+//   plan : lignes du plan de la carte portees (cles de plan.js, ex. Uranium:S52O76>S165O195 ; [] : ligne interne) ; chaque
+//   troncon recoit l'etiquette ligne:<cle> (plan.js etiqueter les pose sur les bouts)
 //   colonnes dans le sens de marche (accroches tournees de la precedente vers la suivante) ; socle : poteaux vides sous
 //   l'etage 1, pour passer au-dessus d'une ligne existante ; base : hauteur (uu) du pied du premier poteau, pose en l'air
 //   (couloir principal du nucleaire, 30/10/2026 : pile a 48-88 m au-dessus de l'eau, sans colonne depuis le sol).
 //   Ligne a contre-sens : entree > sortie (la ligne parcourt les colonnes de la derniere vers la premiere).
+//   "a": "vide" : la ligne finit sur sa colonne de sortie (consommateurs sur ses troncons, par repartiteurs).
 //   Lignes d'une pile a l'autre : "a": "pile:<plan.json>" (le dernier troncon s'accroche a la colonne d'entree de la meme
 //   ligne dans l'autre pile, a son etage) ; "de": "pile:<plan.json>" (la ligne repart du dernier troncon de la meme ligne
 //   dans l'autre pile, deja accroche a sa colonne d'entree).
@@ -69,8 +72,16 @@ const plan = JSON.parse(fs.readFileSync(path.resolve(__dirname, planFile), 'utf8
 const C = plan.colonnes, L = plan.lignes;
 for (const l of L) if (!(l.entree >= 0 && l.sortie >= 0 && l.entree < C.length && l.sortie < C.length && l.etage >= 1)) throw new Error('ligne ' + l.id + ' : entree, sortie ou etage hors de la pile');
 // lignes a contre-sens et lignes chainees a une autre pile
-const sens = (l) => (l.sortie >= l.entree ? 1 : -1);
+// sens d'une ligne dans sa pile ; ligne d'une seule colonne (entree = sortie) : champ « sens » (-1 : a contre-sens), sinon
+// dans le sens de la pile (sorties de N146 vers le nucleaire nord-est, 02/12/2026 : ligne enchainee du canyon a c6 du tronc
+// et repartant de c6 vers l'entree, a contre-sens)
+const sens = (l) => (l.entree === l.sortie && l.sens ? Math.sign(l.sens) : l.sortie >= l.entree ? 1 : -1);
+// sens de marche d'une ligne a une colonne
+const dirL = (j, l) => { const d = dirAt(j), s = sens(l); return { x: s * d.x, y: s * d.y }; };
 const chaine = (ref) => typeof ref === 'string' && ref.startsWith('pile:');
+// ligne qui part a vide de sa colonne d'entree ("de": "vide") : premier troncon accroche au poteau, les sources la rejoignent par des
+// fusionneurs poses sur ses troncons (utilisateur, 30/11/2026 : « prolonge le couloir », ligne de fer du tronc partie de c2)
+const vide = (ref) => ref === 'vide';
 const autre = (ref) => {
   const p = JSON.parse(fs.readFileSync(path.resolve(path.dirname(path.resolve(__dirname, planFile)), ref.slice(5)), 'utf8'));
   const f = path.join(__dirname, 'pile-' + p.nom + '-state.json');
@@ -183,15 +194,16 @@ async function axe() {
   const courbes = []; // convoyeurs d'entree et de sortie, pour les croisements entre eux
   for (const l of L) {
     for (const [label, ref, j, out] of [['entree', l.de, l.entree, true], ['sortie', l.a, l.sortie, false]]) {
+      if (vide(ref)) { console.log(('ligne ' + l.id).padEnd(10), label.padEnd(7), 'c' + j, '| part a vide'); continue; }
       if (chaine(ref) && out) { console.log(('ligne ' + l.id).padEnd(10), label.padEnd(7), 'c' + j, '| raccord a', ref); continue; }
       if (chaine(ref)) {
         // vers une autre pile : de l'accroche de la colonne de sortie a celle de la colonne d'entree de l'autre pile
         const ob = autre(ref), lb = ob.plan.lignes.find((x) => x.id === l.id), OC = ob.plan.colonnes;
         if (!lb || OC[lb.entree].base == null) { console.log(('ligne ' + l.id).padEnd(10), label.padEnd(7), 'c' + j, '| raccord a', ref); continue; }
-        const cb = OC[lb.entree], a = OC[Math.max(0, lb.entree - 1)], b = OC[Math.min(OC.length - 1, lb.entree + 1)], s = lb.sortie >= lb.entree ? 1 : -1;
+        const cb = OC[lb.entree], a = OC[Math.max(0, lb.entree - 1)], b = OC[Math.min(OC.length - 1, lb.entree + 1)], s = sens(lb);
         const dl = Math.hypot(b.x - a.x, b.y - a.y) || 1, d1 = OC.length > 1 ? { x: (s * (b.x - a.x)) / dl, y: (s * (b.y - a.y)) / dl } : dirAt(j);
         const p1 = { x: cb.x, y: cb.y, z: cb.base + SNAP + LEVEL * ((cb.socle || 0) + lb.etage - 1) };
-        const r = curve(snapPos(j, l.etage), dirAt(j), p1, d1, new Set());
+        const r = curve(snapPos(j, l.etage), dirL(j, l), p1, d1, new Set());
         courbes.push({ label: l.id + ' ' + label, pts: r.pts });
         const steep = r.slope > 0.6;
         if (r.why || steep || r.len > 5600) bad++;
@@ -205,8 +217,8 @@ async function axe() {
       if (!k) { bad++; console.log(l.id, label, ': connecteur introuvable', ref); continue; }
       const skip = new Set([short(c.path)]);
       // sortie d'un batiment : on part dans le sens de sa normale ; entree : on arrive a l'oppose
-      const r = out ? curve(k.location, k.normal, snapPos(j, l.etage), dirAt(j), skip)
-        : curve(snapPos(j, l.etage), dirAt(j), k.location, { x: -k.normal.x, y: -k.normal.y }, skip);
+      const r = out ? curve(k.location, k.normal, snapPos(j, l.etage), dirL(j, l), skip)
+        : curve(snapPos(j, l.etage), dirL(j, l), k.location, { x: -k.normal.x, y: -k.normal.y }, skip);
       courbes.push({ label: l.id + ' ' + label, pts: r.pts });
       const steep = r.slope > 0.6;
       if (r.why || steep || r.len > 5600) bad++;
@@ -262,7 +274,9 @@ async function colonnes() {
 // --- convoyeurs -------------------------------------------------------------------------------------------------------
 // troncons d'une ligne : [depart -> colonne d'entree] (sauf ligne repartant d'une autre pile), colonne -> colonne,
 // colonne de sortie -> arrivee (connecteur, ou colonne d'entree de la meme ligne dans l'autre pile)
-const nTroncons = (l) => Math.abs(l.sortie - l.entree) + (chaine(l.de) ? 0 : 1) + 1;
+// ligne qui finit a vide ("a": "vide", N68, 02/12/2026) : dernier troncon accroche a la colonne de sortie, les consommateurs
+// la prennent par des repartiteurs poses sur ses troncons
+const nTroncons = (l) => Math.abs(l.sortie - l.entree) + (chaine(l.de) || vide(l.de) ? 0 : 1) + (vide(l.a) ? 0 : 1);
 // point d'accroche vise sur un poteau, du cote d'arrivee (s : sens de la ligne dans sa pile)
 async function viser(pole, s) {
   const sn = await snapOf(pole);
@@ -272,8 +286,9 @@ async function convoyeurs() {
   for (const l of L.filter((x) => !opt('ligne') || x.id === opt('ligne'))) {
     const segs = (st.lignes[l.id] = st.lignes[l.id] || []);
     const s = sens(l), n = Math.abs(l.sortie - l.entree), cin = chaine(l.de), total = nTroncons(l);
-    // circuit : la ligne, sans le module des lignes partagees (em-u>2 -> em-u)
-    etiquettes('pile:' + plan.nom, 'circuit:' + l.id.replace(/>\d+$/, ''), 'role:pile');
+    // circuit : la ligne, sans le module des lignes partagees (em-u>2 -> em-u) ; ligne:<cle> pour chaque ligne du plan de
+    // la carte declaree dans le champ « plan » de la ligne (plan.js, 29/11/2026)
+    etiquettes('pile:' + plan.nom, 'circuit:' + l.id.replace(/>\d+$/, ''), 'role:pile', ...(l.plan || []).map((k) => 'ligne:' + k));
     for (let k = segs.length; k < total; k++) {
       let from;
       if (k > 0) from = { path: segs[k - 1], name: (await freeEnd(segs[k - 1])).name };
@@ -281,8 +296,12 @@ async function convoyeurs() {
         const prev = (autre(l.de).st.lignes[l.id] || []).slice(-1)[0];
         if (!prev) throw new Error('ligne ' + l.id + ' : aucun troncon dans ' + l.de + ' (poser cette pile d\'abord)');
         from = { path: prev, name: (await freeEnd(prev)).name };
+      } else if (vide(l.de)) {
+        const p = st.colonnes[l.entree] && st.colonnes[l.entree][socle(l.entree) + l.etage - 1];
+        if (!p) throw new Error('ligne ' + l.id + ' : colonne c' + l.entree + ' sans etage ' + l.etage + ' (phase colonnes)');
+        from = { path: full(p), name: 'SnapOnly0' };
       } else from = conn(l.de);
-      const rg = cin ? k + 1 : k; // rang de la colonne visee dans la ligne (0 : colonne d'entree)
+      const rg = cin || vide(l.de) ? k + 1 : k; // rang de la colonne visee dans la ligne (0 : colonne d'entree)
       let to, o = {}, cible;
       if (rg <= n) {
         const j = l.entree + s * rg, pole = st.colonnes[j] && st.colonnes[j][socle(j) + l.etage - 1];
@@ -293,9 +312,9 @@ async function convoyeurs() {
         if (!lb) throw new Error('ligne ' + l.id + ' absente de ' + l.a);
         const cb = ob.plan.colonnes[lb.entree], pole = ob.st.colonnes[lb.entree] && ob.st.colonnes[lb.entree][(cb.socle || 0) + lb.etage - 1];
         if (!pole) throw new Error('ligne ' + l.id + ' : colonne d\'entree de ' + l.a + ' non posee');
-        to = await viser(pole, lb.sortie >= lb.entree ? 1 : -1); o = { endOnActor: pole }; cible = ob.plan.nom + ' c' + lb.entree;
+        to = await viser(pole, sens(lb)); o = { endOnActor: pole }; cible = ob.plan.nom + ' c' + lb.entree;
       } else { to = conn(l.a); cible = 'arrivee'; }
-      const label = l.id + ' ' + (k === 0 && !cin ? 'depart' : 'c' + (l.entree + s * (rg - 1))) + ' > ' + cible;
+      const label = l.id + ' ' + (k === 0 && !cin && !vide(l.de) ? 'depart' : 'c' + (l.entree + s * (rg - 1))) + ' > ' + cible;
       const pre = await call('belt', BELT, from.path, from.name, to, Object.assign({ dryRun: true }, o));
       const other = (pre.blocking || []).filter((d) => d !== SOFT);
       if (other.length) throw new Error(label + ' : refuse ' + JSON.stringify(other));
@@ -357,10 +376,10 @@ async function verifie() {
     for (const b of segs) {
       const cs = await call('connections', b);
       // le bout du dernier troncon d'une ligne chainee en sortie attend la pile suivante
-      for (const c of cs) if (!c.connected && !(c.name === 'ConveyorAny1' && b === segs[segs.length - 1] && (segs.length < total || chaine(l.a)))) pb.push(short(b) + '.' + c.name + ' libre');
+      for (const c of cs) if (!c.connected && !(c.name === 'ConveyorAny1' && b === segs[segs.length - 1] && (segs.length < total || chaine(l.a) || vide(l.a))) && !(c.name === 'ConveyorAny0' && b === segs[0] && vide(l.de))) pb.push(short(b) + '.' + c.name + ' libre');
     }
-    if (!chaine(l.de)) { const d = conn(l.de); if (!(await call('connections', d.path)).find((c) => c.name === d.name).connected) pb.push('depart ' + d.name + ' libre'); }
-    if (!chaine(l.a) && segs.length === total) { const a = conn(l.a); if (!(await call('connections', a.path)).find((c) => c.name === a.name).connected) pb.push('arrivee ' + a.name + ' libre'); }
+    if (!chaine(l.de) && !vide(l.de)) { const d = conn(l.de); if (!(await call('connections', d.path)).find((c) => c.name === d.name).connected) pb.push('depart ' + d.name + ' libre'); }
+    if (!chaine(l.a) && !vide(l.a) && segs.length >= total) { const a = conn(l.a); if (!(await call('connections', a.path)).find((c) => c.name === a.name).connected) pb.push('arrivee ' + a.name + ' libre'); }
     if (pb.length) bad++;
     console.log(('ligne ' + l.id).padEnd(12), 'etage', l.etage, '|', segs.length + '/' + total, 'troncons |', pb.length ? pb.join(', ') : 'raccordee de bout en bout');
   }

@@ -394,7 +394,10 @@ async function buildPlatforms(plan, frame, state) {
   if (!plan.platforms) return;
   for (let k = state.platforms.length; k < plan.platforms.count; k++) {
     const endU = plan.platforms.firstAt + k * plan.platforms.length;
-    const at = frame.world([endU - 4, 0, 0]);
+    // derriere un quai vide (pas de toit), le rayon tire sur l'axe touchait sa voie integree et le quai ne s'accrochait pas
+    // (zone 12, 22/11/2026, sondage : voie a l'axe, plancher du quai vide a 8 m de part et d'autre) : visee a 8 m de cote
+    const prevEmpty = k > 0 && /PlatformEmpty/.test(state.platforms[k - 1]);
+    const at = frame.world([endU - 4, prevEmpty ? 8 : 0, 0]);
     // recette par quai (platforms.recipes, ex. quais fluides et quai vide), sinon commune
     const recipe = (plan.platforms.recipes && plan.platforms.recipes[k]) || plan.platforms.recipe || RECIPES.freight;
     // depart du rayon : 40 m au-dessus, ou platforms.aimAbove (uu) sous un etage superieur (gares empilees du hub : a 40 m,

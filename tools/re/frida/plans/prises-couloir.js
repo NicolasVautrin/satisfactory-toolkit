@@ -62,7 +62,7 @@ async function reseau(at) {
   const items = (await rpc('scan', 'FGBuildablePowerPole', at, reseauMax, 60, {})).items.filter((i) => !mine.has(i.path));
   for (const it of items) {
     const p = await rpc('power', it.path);
-    if (p.circuitId && p.wires < p.maxWires) return { path: it.path, d: Math.round(it.distance / 100) };
+    if (p.circuitId >= 0 && p.wires < p.maxWires) return { path: it.path, d: Math.round(it.distance / 100) };
   }
   return null;
 }

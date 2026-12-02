@@ -1,0 +1,165 @@
+{
+ "nom": "s113",
+ "colonnes": [
+  {
+   "x": -159389,
+   "y": 93799,
+   "base": 20000
+  },
+  {
+   "x": -159389,
+   "y": 98799,
+   "base": 20000
+  },
+  {
+   "x": -159389,
+   "y": 103799,
+   "base": 20000
+  },
+  {
+   "x": -159389,
+   "y": 108799,
+   "base": 20000
+  },
+  {
+   "x": -159389,
+   "y": 113799,
+   "base": 20000
+  },
+  {
+   "x": -159389,
+   "y": 118799,
+   "base": 20000
+  },
+  {
+   "x": -159389,
+   "y": 123799,
+   "base": 20000
+  },
+  {
+   "x": -159389,
+   "y": 128799,
+   "base": 20000
+  },
+  {
+   "x": -159389,
+   "y": 133799,
+   "base": 20000
+  },
+  {
+   "x": -159389,
+   "y": 138799,
+   "base": 20000
+  },
+  {
+   "x": -159389,
+   "y": 143799,
+   "base": 20000
+  },
+  {
+   "x": -159389,
+   "y": 148799,
+   "base": 20000
+  },
+  {
+   "x": -159389,
+   "y": 153799,
+   "base": 20000
+  },
+  {
+   "x": -159389,
+   "y": 158799,
+   "base": 20000
+  },
+  {
+   "x": -159389,
+   "y": 163799,
+   "base": 20000
+  }
+ ],
+ "lignes": [
+  {
+   "id": "osc",
+   "etage": 1,
+   "entree": 3,
+   "sortie": 14,
+   "de": "Build_ConveyorAttachmentMerger_C_2146057137.Output1",
+   "a": "Build_ConveyorLiftMk6_C_2146899034.ConveyorAny0",
+   "plan": [
+    "osc:S90O198>S165O195",
+    "osc:S90O198>S222O139"
+   ]
+  },
+  {
+   "id": "uranium",
+   "etage": 2,
+   "entree": 0,
+   "sortie": 14,
+   "de": "Build_ConveyorAttachmentMerger_C_2146026945.Output1",
+   "a": "Build_ConveyorLiftMk6_C_2146898202.ConveyorAny0",
+   "plan": [
+    "Uranium:S52O76>S165O195"
+   ]
+  },
+  {
+   "id": "alclad",
+   "etage": 3,
+   "entree": 3,
+   "sortie": 14,
+   "de": "Build_ConveyorAttachmentMerger_C_2146057099.Output1",
+   "a": "Build_ConveyorLiftMk6_C_2146897198.ConveyorAny0",
+   "plan": [
+    "alc:S90O198>S165O195",
+    "alc:S90O198>S181O168"
+   ]
+  },
+  {
+   "id": "quartz",
+   "etage": 4,
+   "entree": 0,
+   "sortie": 14,
+   "de": "Build_ConveyorAttachmentMerger_C_2146026877.Output1",
+   "a": "Build_ConveyorLiftMk6_C_2146892687.ConveyorAny0",
+   "plan": [
+    "RawQuartz:N144O172>S165O195",
+    "RawQuartz:N144O172>S222O139"
+   ]
+  },
+  {
+   "id": "limiteurs",
+   "etage": 5,
+   "entree": 10,
+   "sortie": 3,
+   "de": "Build_ConveyorAttachmentMerger_C_2146026835.Output1",
+   "a": "Build_ConveyorAttachmentMerger_C_2146057057.Input1",
+   "plan": [
+    "lia:S165O195>S90O198",
+    "lia:S222O139>S90O198"
+   ]
+  },
+  {
+   "id": "cuivre",
+   "etage": 6,
+   "entree": 3,
+   "sortie": 0,
+   "de": "Build_ConveyorAttachmentMerger_C_2146026813.Output1",
+   "a": "Build_ConveyorAttachmentMerger_C_2146026791.Input1",
+   "plan": [
+    "Copper:S109O157>S62O101",
+    "Copper:S113O160>S62O101"
+   ]
+  },
+  {
+   "id": "caoutchouc",
+   "etage": 7,
+   "entree": 10,
+   "sortie": 3,
+   "de": "Build_ConveyorAttachmentMerger_C_2146026769.Output1",
+   "a": "Build_ConveyorAttachmentMerger_C_2146057015.Input1",
+   "plan": [
+    "cao:S207E187>S90O198",
+    "cao:S207E187>S10O219"
+   ]
+  }
+ ]
+}

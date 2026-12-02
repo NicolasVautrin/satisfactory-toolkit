@@ -1,0 +1,65 @@
+{
+ "nom": "n108-nordest",
+ "colonnes": [
+  {
+   "x": -191509,
+   "y": -142347,
+   "base": 9000
+  },
+  {
+   "x": -186909,
+   "y": -142347,
+   "base": 9000
+  },
+  {
+   "x": -182309,
+   "y": -142347,
+   "base": 9000
+  },
+  {
+   "x": -178509,
+   "y": -143147,
+   "base": 9000
+  },
+  {
+   "x": -174709,
+   "y": -143947,
+   "base": 9000
+  },
+  {
+   "x": -171009,
+   "y": -144747,
+   "base": 9000
+  },
+  {
+   "x": -167409,
+   "y": -145647,
+   "base": 9000
+  }
+ ],
+ "lignes": [
+  {
+   "id": "sam",
+   "etage": 20,
+   "entree": 2,
+   "sortie": 0,
+   "de": "Build_ConveyorAttachmentMerger_C_2145641088.Output1",
+   "a": "Build_ConveyorAttachmentMerger_C_2145789575.Input1",
+   "plan": [
+    "SAM:N142O182>S25E16"
+   ]
+  },
+  {
+   "id": "ptf",
+   "etage": 12,
+   "entree": 6,
+   "sortie": 0,
+   "de": "Build_ConveyorAttachmentMerger_C_2145641070.Output1",
+   "a": "Build_ConveyorAttachmentMerger_C_2145789753.Input1",
+   "plan": [
+    "ptf:N177O8>N151O243",
+    "ptf:N177O8>N108O195"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,105 @@
+{
+ "nom": "s90-s113",
+ "colonnes": [
+  {
+   "x": -209389,
+   "y": 108799,
+   "base": 20000
+  },
+  {
+   "x": -204278,
+   "y": 108799,
+   "base": 20000
+  },
+  {
+   "x": -199167,
+   "y": 108799,
+   "base": 20000
+  },
+  {
+   "x": -194056,
+   "y": 108799,
+   "base": 20000
+  },
+  {
+   "x": -188945,
+   "y": 108799,
+   "base": 20000
+  },
+  {
+   "x": -183834,
+   "y": 108799,
+   "base": 20000
+  },
+  {
+   "x": -178723,
+   "y": 108799,
+   "base": 20000
+  },
+  {
+   "x": -173612,
+   "y": 108799,
+   "base": 20000
+  },
+  {
+   "x": -168501,
+   "y": 108799,
+   "base": 20000
+  },
+  {
+   "x": -163390,
+   "y": 108799,
+   "base": 20000
+  }
+ ],
+ "lignes": [
+  {
+   "id": "osc",
+   "etage": 1,
+   "entree": 0,
+   "sortie": 9,
+   "de": "Build_ConveyorAttachmentMerger_C_2146057155.Output1",
+   "a": "Build_ConveyorAttachmentMerger_C_2146057137.Input1",
+   "plan": [
+    "osc:S90O198>S165O195",
+    "osc:S90O198>S222O139"
+   ]
+  },
+  {
+   "id": "alclad",
+   "etage": 3,
+   "entree": 0,
+   "sortie": 9,
+   "de": "Build_ConveyorAttachmentMerger_C_2146057121.Output1",
+   "a": "Build_ConveyorAttachmentMerger_C_2146057099.Input1",
+   "plan": [
+    "alc:S90O198>S165O195",
+    "alc:S90O198>S181O168"
+   ]
+  },
+  {
+   "id": "limiteurs",
+   "etage": 5,
+   "entree": 9,
+   "sortie": 0,
+   "de": "Build_ConveyorAttachmentMerger_C_2146057057.Output1",
+   "a": "Build_ConveyorAttachmentMerger_C_2146057079.Input1",
+   "plan": [
+    "lia:S165O195>S90O198",
+    "lia:S222O139>S90O198"
+   ]
+  },
+  {
+   "id": "caoutchouc",
+   "etage": 7,
+   "entree": 9,
+   "sortie": 0,
+   "de": "Build_ConveyorAttachmentMerger_C_2146057015.Output1",
+   "a": "Build_ConveyorAttachmentMerger_C_2146057035.Input1",
+   "plan": [
+    "cao:S207E187>S90O198",
+    "cao:S207E187>S10O219"
+   ]
+  }
+ ]
+}

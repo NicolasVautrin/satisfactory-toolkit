@@ -1,0 +1,115 @@
+{
+ "nom": "couloir-sud-4",
+ "colonnes": [
+  {
+   "x": 35200,
+   "y": 91758,
+   "base": 27400
+  },
+  {
+   "x": 30701,
+   "y": 91793,
+   "base": 27400
+  },
+  {
+   "x": 26202,
+   "y": 91828,
+   "base": 27400
+  },
+  {
+   "x": 21702,
+   "y": 91864,
+   "base": 27400
+  },
+  {
+   "x": 17203,
+   "y": 91899,
+   "base": 27400
+  },
+  {
+   "x": 12704,
+   "y": 91934,
+   "base": 27400
+  },
+  {
+   "x": 8205,
+   "y": 91969,
+   "base": 27400
+  },
+  {
+   "x": 3705,
+   "y": 92005,
+   "base": 27400
+  },
+  {
+   "x": -794,
+   "y": 92040,
+   "base": 27400
+  },
+  {
+   "x": -5293,
+   "y": 92075,
+   "base": 27400
+  },
+  {
+   "x": -6195,
+   "y": 96150,
+   "base": 27400
+  },
+  {
+   "x": -7097,
+   "y": 100225,
+   "base": 27400
+  },
+  {
+   "x": -7999,
+   "y": 104300,
+   "base": 27400
+  },
+  {
+   "x": -8902,
+   "y": 108374,
+   "base": 27400
+  },
+  {
+   "x": -9804,
+   "y": 112449,
+   "base": 27400
+  }
+ ],
+ "lignes": [
+  {
+   "id": "cc",
+   "etage": 1,
+   "de": "Build_ConveyorAttachmentMerger_C_2147351921.Output1",
+   "entree": 0,
+   "sortie": 14,
+   "a": "Build_ConveyorAttachmentMerger_C_2147351899.Input1",
+   "plan": [
+    "cc:S207E187>S181O168"
+   ]
+  },
+  {
+   "id": "soufre-s220",
+   "etage": 3,
+   "entree": 0,
+   "sortie": 14,
+   "de": "Build_ConveyorAttachmentMerger_C_2145609537.Output1",
+   "a": "Build_ConveyorAttachmentMerger_C_2145609489.Input1",
+   "plan": [
+    "Sulfur:S220E91>S222O139"
+   ]
+  },
+  {
+   "id": "uranium",
+   "etage": 5,
+   "entree": 0,
+   "sortie": 14,
+   "de": "Build_ConveyorLiftMk6_C_2147408983.ConveyorAny1",
+   "a": "Build_ConveyorAttachmentMerger_C_2147407706.Input1",
+   "plan": [
+    "Uranium:S92E38>S222O139"
+   ]
+  }
+ ]
+}

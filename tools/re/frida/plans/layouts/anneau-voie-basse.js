@@ -87,6 +87,22 @@ function plan(o) {
     J(id + 'm', cu - R * Math.cos(rad(m + 90 * t)), cv - R * Math.sin(rad(m + 90 * t)));
     rail(id + '1', a, c, id + 'm', m); rail(id + '2', id + 'm', m, b, c + 90 * t);
   };
+  // double voie deja posee au bout d'une ligne externe (keep.XS / keep.XN) : rails gardes k<k>out / k<k>in, de leur autre
+  // bout a leur bout cote anneau, qui devient le bout de l'amorce (endO / endI) ; ce bout doit etre sur l'axe de l'amorce
+  // (u du quart de cercle lo / li) et a 12 m au moins du quart (amorce droite d'un seul rail)
+  const extKeep = (k, g, lo, li, endO, endI) => {
+    for (const [s, L, E] of [['out', lo, endO], ['in', li, endI]]) {
+      const r = g[s];
+      if (!r) throw new Error('keep.' + k + '.' + s + ' requis');
+      const n = loc(r.near), f = loc(r.far);
+      if (Math.abs(n[0] - joints[L][0]) > 0.5) throw new Error(k + '.' + s + ' : bout hors de l\'axe de la ligne externe (u ' + n[0].toFixed(2) + ' au lieu de ' + joints[L][0].toFixed(2) + ')');
+      if (Math.abs(n[1] - joints[L][1]) < 12) throw new Error(k + '.' + s + ' : bout a moins de 12 m du quart de cercle');
+      const z = r.near.z != null ? (r.near.z - oz) / 100 : 0;
+      J(E, n[0], n[1], z); J(E + 'f', f[0], f[1], z);
+      const cap = Math.round(deg(Math.atan2(n[1] - f[1], n[0] - f[0])));
+      rail('k' + k + s, E + 'f', cap, E, cap, { existing: r.path.startsWith('/') ? r.path : LEVEL + r.path });
+    }
+  };
   const ue = -W / 2, uw = W / 2;
   const VNR = VN + 2 * R, VSR = -2 * R; // cotes nord et sud
   J('NW', uw - R, VNR); J('NE', ue + R, VNR); J('E0', ue, VN + R); J('E1', ue, -R);
@@ -132,7 +148,7 @@ function plan(o) {
       sig('xDg', etage < haut ? 'path' : 'block', 'Dg2', 'to');
       rail('Df', 'Dfq', 270, kD, 270);
     }
-  } else {
+  } else if (o['ext-nord'] !== 'oui') {
     straight('n', 'NW', 'NE', 180);
   }
   corner('ne', 'NE', 180, [ue + R, VNR - R], 90, 'E0', 270);
@@ -143,7 +159,10 @@ function plan(o) {
   corner('se', 'E1', 270, [ue + R, -R], 180, 'SE', 360);
   // ligne externe au milieu du cote sud (ses deux voies de part et d'autre de u 0) ; un seul rail de chaque cote entre le
   // coin et l'aiguillage (le coin n'est pas un aiguillage), deux rails entre depart et arrivee (deux aiguillages)
-  const xo = -R - VN / 2, xi = xo + EXT;
+  // --ecart-ext <m> (22/11/2026, anneau de S89 E208) : ecart des deux voies des lignes externes (6,5 m par defaut, comme les
+  // anneaux deja poses ; standard 7,5 m)
+  const EXg = o['ecart-ext'] ? Number(o['ecart-ext']) : VN;
+  const xo = -R - EXg / 2, xi = xo + 2 * R + EXg;
   J('XO', xo, VSR); J('XI', xi, VSR);
   straight('sa', 'SE', 'XO', 0, 1); straight('sb', 'XO', 'XI', 0); straight('sc', 'XI', 'SW', 0, 1);
   J('XOL', xo + R, VSR - R); J('XIL', xi - R, VSR - R);
@@ -180,11 +199,32 @@ function plan(o) {
     rail('Ya1', 'Y', toGare + 180, 'Yam', toGare + 180 - aP * s, { fromGrade: 0, toGrade: ga });
     rail('Ya2', 'Yam', toGare + 180 - aP * s, 'XIE', 90, { fromGrade: ga, toGrade: ga });
     rail('Xis', 'XIE', 90, 'XIL', 90, { fromGrade: ga, toGrade: 0 });
+  } else if (keep.XS) {
+    // ligne externe accrochee a une double voie deja posee (22/11/2026, S157 E232 -> anneau de S89 E208) : keep.XS = { out:
+    // rail de la voie qui quitte l'anneau, in : de celle qui y entre }, chacun { path, near (bout cote anneau, sur l'axe de la
+    // voie externe), far } ; amorces droites de l'anneau jusqu'a eux
+    extKeep('XS', keep.XS, 'XOL', 'XIL', 'XOE', 'XIE', 270);
+    rail('Xos', 'XOL', 270, 'XOE', 270); rail('Xis', 'XIE', 90, 'XIL', 90);
   } else {
     J('XOE', xo + R, VSR - R - 40); J('XIE', xi - R, VSR - R - 40);
     rail('Xos', 'XOL', 270, 'XOE', 270); rail('Xis', 'XIE', 90, 'XIL', 90);
   }
   sig('xXo', 'block', 'Xo', 'to'); sig('eXi', 'path', 'Xis', 'to');
+  // ligne externe nord (--ext-nord oui ; 22/11/2026, anneau de S89 E208 a quatre branches : voie est-ouest, lignes externes
+  // sud et nord) : rotation de 180 deg de la ligne externe sud autour du centre de l'anneau (u 0, v VN / 2), donc memes
+  // raccords par l'exterieur, aiguillage de depart puis convergence d'arrivee, sans croisement ; bouts libres a 40 m, ou
+  // accroches a une double voie deja posee (keep.XN, comme keep.XS)
+  if (o['ext-nord'] === 'oui') {
+    if (o.helices === 'oui' || etage > 0) throw new Error('--ext-nord : pas avec les helices (cote nord deja pris)');
+    const rot = (n, [uu, vv]) => J(n, -uu, VN - vv);
+    rot('XNO', joints.XO); rot('XNI', joints.XI); rot('XNOL', joints.XOL); rot('XNIL', joints.XIL);
+    straight('na', 'NW', 'XNO', 180, 1); straight('nb', 'XNO', 'XNI', 180); straight('nc', 'XNI', 'NE', 180, 1);
+    rail('XNo', 'XNO', 180, 'XNOL', 90); rail('XNi', 'XNIL', 270, 'XNI', 180);
+    if (keep.XN) extKeep('XN', keep.XN, 'XNOL', 'XNIL', 'XNOE', 'XNIE', 90);
+    else { J('XNOE', -(xo + R), VNR + R + 40); J('XNIE', -(xi - R), VNR + R + 40); }
+    rail('XNos', 'XNOL', 90, 'XNOE', 90); rail('XNis', 'XNIE', 270, 'XNIL', 270);
+    sig('xXNo', 'block', 'XNo', 'to'); sig('eXNi', 'path', 'XNis', 'to');
+  }
   corner('sw', 'SW', 0, [uw - R, -R], 270, 'W0', 90);
   J('wj', uw, 10); rail('w1', 'W0', 90, 'wj', 90); rail('w2', 'wj', 90, 'W1', 90);
   corner('nw', 'W1', 90, [uw - R, VNR - R], 0, 'NW', 180);

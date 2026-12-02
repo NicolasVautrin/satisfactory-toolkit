@@ -30,6 +30,8 @@
 //   [--releve-grossier m] (releve plus fin que 4 m : a deux finesses, grossier a 4 m par defaut, fin dans les mailles accidentees)
 //   [--remplace <acteur>.<connecteur> [--sortie <connecteur>]] (ligne existante suivie depuis ce connecteur, ignoree)
 //   [--par x,y;x,y] (points de passage, dans l'ordre) [--eviter x0,y0,x1,y1;...] (rectangles interdits)
+//   [--mer m] (surface de l'eau pour ce trace, en metres ; -17,3 par defaut, la mer du nord) : au bord d'un lac plus bas
+//   (lac 367 de la tour de carburant pour fusees, -93,5 m, 22/11/2026), toute la cuvette passait pour de la mer
 //   ligne de convoyeur au sol (utilisateur, 23/10/2026 : « etends le traceur aux convoyeurs ») : sur poteaux qui suivent
 //   le relief, convoyeur de 1 a 6 m au-dessus du sol (--poteau m de preference, 2 par defaut) ; A* sur une grille de 4 m
 //   (8 directions, virages penalises), chaque noeud gardant les hauteurs encore possibles ; ascenseurs aux falaises de 8 m
@@ -64,7 +66,8 @@ const GEO = process.env.TRACER_AGENT === 'geo';
 const { call } = require(GEO ? './geo-agent' : './client');
 const clearance = require('../../../../data/clearanceData.json');
 
-const CACHE = path.join(__dirname, 'cache', GEO ? 'geo' : '');
+// GEO_SANS_CIMES (geo-agent.js : feuillage des arbres geants ignore) : releves a part, l'autre cache garde la canopee
+const CACHE = path.join(__dirname, 'cache', GEO ? (process.env.GEO_SANS_CIMES ? 'geo-sanscimes' : 'geo') : '');
 const TRACES = path.join(__dirname, 'traces');
 const STEP = 1600; // pas de la recherche (uu)
 const TURNS = [0, 10, -10, 20, -20, 30, -30]; // virage par pas (deg)
@@ -398,13 +401,16 @@ function hBil(R, x, y) {
 }
 
 // --- obstacles construits -----------------------------------------------------------------------------------------------
-const SPLINE = [[/RailroadTrack/, 300, 150], [/ConveyorBelt/, 100, 100], [/Pipeline(?!Support|Pump|Junction)/, 100, 100]];
+// [motif, rayon, demi-hauteur, decalage vertical du centre] (uu). Rail : gabarit d'un train au-dessus (23/11/2026 : la voie
+// z12-z25 croisait la liaison de la pile de la zone 12 a 5 m au-dessus d'elle ; demi-hauteur 1,5 m autour du rail avant) :
+// obstacle de 2,5 m sous le rail a 8,5 m au-dessus, un croisement de voies demande donc 8,5 m d'ecart
+const SPLINE = [[/RailroadTrack/, 300, 550, 300], [/ConveyorBelt/, 100, 100, 0], [/Pipeline(?!Support|Pump|Junction)/, 100, 100, 0]];
 // Machines dont la boite souple (cheminee, echappement) est un obstacle pour un convoyeur (data/clearanceData.json : 0,4 a
 // 2,5 m de cote) ; les autres boites souples (pieces de structure, logistique, poteaux) ne le sont pas
 const SOFT_MACHINES = /Assembler|Blender|Constructor|Foundry|Generator|HadronCollider|Manufacturer|Miner|OilRefinery|QuantumEncoder|Smelter|TruckStation/;
 // Obstacles construits de la zone, mis en cache une heure (plans/cache/obstacles_*.json ; --frais pour relire le jeu)
 async function obstacles(box, ignore) {
-  const file = path.join(CACHE, `obstacles2_${Math.round(box.x0)}_${Math.round(box.y0)}_${Math.round(box.x1)}_${Math.round(box.y1)}.json`);
+  const file = path.join(CACHE, `obstacles3_${Math.round(box.x0)}_${Math.round(box.y0)}_${Math.round(box.x1)}_${Math.round(box.y1)}.json`);
   let all;
   if (!flag('frais') && fs.existsSync(file) && Date.now() - fs.statSync(file).mtimeMs < 3600e3) all = JSON.parse(fs.readFileSync(file, 'utf8'));
   else {
@@ -447,7 +453,7 @@ async function readObstacles(box) {
       const pose = await call('pose', it.path);
       const { mSplineData: s } = await call('dump', it.path, 3, 50, ['mSplineData']);
       const pts = sampleSpline(s || [], pose.location, pose.rotation.yaw);
-      for (let i = 1; i < pts.length; i++) out.push({ kind: 'seg', a: pts[i - 1], b: pts[i], r: sp[1], up: sp[2], what: short });
+      for (let i = 1; i < pts.length; i++) out.push({ kind: 'seg', a: pts[i - 1], b: pts[i], r: sp[1], up: sp[2], dz: sp[3], what: short });
       continue;
     }
     const cl = clearance[cls];
@@ -533,7 +539,7 @@ function hitColumn(W, x, y, zb, zt, zRail) {
         const L2 = ab.x * ab.x + ab.y * ab.y + ab.z * ab.z || 1;
         const t = Math.max(0, Math.min(1, ((x - o.a.x) * ab.x + (y - o.a.y) * ab.y + (z - o.a.z) * ab.z) / L2));
         const px = o.a.x + ab.x * t, py = o.a.y + ab.y * t, pz = o.a.z + ab.z * t;
-        if (Math.hypot(x - px, y - py) <= o.r + 50 && Math.abs(z - pz) <= (o.up || o.r) + 50) return o.what;
+        if (Math.hypot(x - px, y - py) <= o.r + 50 && Math.abs(z - pz - (o.dz || 0)) <= (o.up || o.r) + 50) return o.what;
       }
     }
   }
@@ -744,7 +750,7 @@ const BELT = {
   SLOPE: 0.55, // pente du convoyeur entre deux poteaux (30 deg = 0,577 ; beltline accepte 0,6)
   HALF: 120, // demi-largeur du gabarit (convoyeur de 1,2 m + marge)
   CLEAR: 30, // relief au moins 30 cm sous le convoyeur entre deux poteaux
-  SEA: -1730, // surface de la mer : jamais de convoyeur dessous
+  SEA: opt('mer') != null ? Math.round(100 * Number(opt('mer'))) : -1730, // surface de la mer : jamais de convoyeur dessous (--mer)
   TURN: 600, // cout d'un virage de 45 deg (uu) : peu de virages, de grandes lignes droites
   // Hauteurs du convoyeur au-dessus du sol essayees par la grille et les lignes droites (uu), de 1 a 6 m : le jeu donne un
   // poteau 1 m plus court que demande et 7 m au plus. Avant le 27/10/2026, poteaux de --poteau m partout : la grille

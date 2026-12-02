@@ -63,7 +63,7 @@ async function reseau(at) {
   const items = (await rpc('scan', 'FGBuildablePowerPole', at, RESEAU_MAX, 60, {})).items.filter((i) => !mine.has(i.path));
   for (const it of items) {
     const p = await rpc('power', it.path);
-    if (p.circuitId > 0 && p.wires < p.maxWires) return { path: it.path, d: Math.round(it.distance / 100) };
+    if (p.circuitId >= 0 && p.wires < p.maxWires) return { path: it.path, d: Math.round(it.distance / 100) };
   }
   return null;
 }
@@ -93,5 +93,5 @@ async function reseau(at) {
   if (!n) throw new Error('aucun poteau alimente a moins de 100 m de la prise basse');
   console.log('reseau'.padEnd(28), 'par', short(n.path), 'a', n.d, 'm');
   await cable('cable reseau', bas, n.path);
-  if (!DRY) { const p = await rpc('power', prises[0]); console.log('prise du sommet'.padEnd(28), 'circuit', p.circuitId, p.circuitId > 0 ? '(alimentee)' : 'NON ALIMENTEE'); }
+  if (!DRY) { const p = await rpc('power', prises[0]); console.log('prise du sommet'.padEnd(28), 'circuit', p.circuitId, p.circuitId >= 0 ? '(alimentee)' : 'NON ALIMENTEE'); }
 })().catch((e) => { console.error('ECHEC :', e.message); process.exitCode = 1; }).finally(() => etiquettes());

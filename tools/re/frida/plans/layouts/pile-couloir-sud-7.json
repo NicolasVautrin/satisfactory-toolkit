@@ -1,0 +1,278 @@
+{
+ "nom": "couloir-sud-7",
+ "colonnes": [
+  {
+   "x": -25472,
+   "y": 272141,
+   "base": 8800
+  },
+  {
+   "x": -27510,
+   "y": 275450,
+   "base": 8800
+  },
+  {
+   "x": -29548,
+   "y": 278759,
+   "base": 8800
+  },
+  {
+   "x": -34033,
+   "y": 278759,
+   "base": 8800
+  },
+  {
+   "x": -38519,
+   "y": 278759,
+   "base": 8800
+  },
+  {
+   "x": -43004,
+   "y": 278759,
+   "base": 8800
+  },
+  {
+   "x": -47489,
+   "y": 278759,
+   "base": 8800
+  },
+  {
+   "x": -51975,
+   "y": 278759,
+   "base": 8800
+  },
+  {
+   "x": -56460,
+   "y": 278759,
+   "base": 8800
+  },
+  {
+   "x": -60945,
+   "y": 278759,
+   "base": 8800
+  },
+  {
+   "x": -65431,
+   "y": 278759,
+   "base": 8800
+  },
+  {
+   "x": -69916,
+   "y": 278759,
+   "base": 8800
+  },
+  {
+   "x": -74402,
+   "y": 278759,
+   "base": 8800
+  },
+  {
+   "x": -78887,
+   "y": 278759,
+   "base": 8800
+  },
+  {
+   "x": -83372,
+   "y": 278759,
+   "base": 8800
+  },
+  {
+   "x": -87858,
+   "y": 278759,
+   "base": 8800
+  },
+  {
+   "x": -92343,
+   "y": 278759,
+   "base": 8800
+  },
+  {
+   "x": -94538,
+   "y": 274604,
+   "base": 8800
+  },
+  {
+   "x": -96734,
+   "y": 270448,
+   "base": 8800
+  },
+  {
+   "x": -98929,
+   "y": 266293,
+   "base": 8800
+  },
+  {
+   "x": -101125,
+   "y": 262137,
+   "base": 8800
+  },
+  {
+   "x": -103320,
+   "y": 257982,
+   "base": 8800
+  },
+  {
+   "x": -105516,
+   "y": 253826,
+   "base": 8800
+  },
+  {
+   "x": -107711,
+   "y": 249671,
+   "base": 8800
+  },
+  {
+   "x": -109907,
+   "y": 245515,
+   "base": 8800
+  },
+  {
+   "x": -112102,
+   "y": 241360,
+   "base": 8800
+  },
+  {
+   "x": -114298,
+   "y": 237204,
+   "base": 8800
+  },
+  {
+   "x": -116493,
+   "y": 233049,
+   "base": 8800
+  },
+  {
+   "x": -118689,
+   "y": 228893,
+   "base": 8800
+  },
+  {
+   "x": -123409,
+   "y": 228893,
+   "base": 8800
+  },
+  {
+   "x": -128129,
+   "y": 228893,
+   "base": 8800
+  },
+  {
+   "x": -132849,
+   "y": 228893,
+   "base": 8800
+  },
+  {
+   "x": -137569,
+   "y": 228893,
+   "base": 8800
+  },
+  {
+   "x": -142289,
+   "y": 228893,
+   "base": 8800
+  },
+  {
+   "x": -142292,
+   "y": 226200,
+   "base": 8800
+  },
+  {
+   "x": -139974,
+   "y": 224831,
+   "base": 8800
+  },
+  {
+   "x": -141285,
+   "y": 221586,
+   "base": 8800
+  }
+ ],
+ "lignes": [
+  {
+   "id": "cc",
+   "etage": 1,
+   "de": "Build_ConveyorAttachmentMerger_C_2147351791.Output1",
+   "entree": 0,
+   "sortie": 36,
+   "a": "Build_ConveyorAttachmentMerger_C_2145985881.Input1",
+   "plan": [
+    "cc:S207E187>S181O168"
+   ]
+  },
+  {
+   "id": "limiteurs-s222",
+   "etage": 5,
+   "de": "Build_ConveyorLiftMk6_C_2145799962.ConveyorAny1",
+   "entree": 29,
+   "sortie": 34,
+   "a": "Build_ConveyorLiftMk6_C_2145801103.ConveyorAny0",
+   "plan": [
+    "lia:S222O139>S90O198"
+   ]
+  },
+  {
+   "id": "lca-s222",
+   "etage": 6,
+   "de": "Build_ConveyorLiftMk6_C_2145799434.ConveyorAny1",
+   "entree": 29,
+   "sortie": 34,
+   "a": "Build_ConveyorLiftMk6_C_2145801525.ConveyorAny0",
+   "plan": []
+  },
+  {
+   "id": "or-s222",
+   "etage": 2,
+   "de": "Build_ConveyorLiftMk6_C_2145789812.ConveyorAny1",
+   "entree": 31,
+   "sortie": 29,
+   "a": "Build_ConveyorLiftMk6_C_2145788977.ConveyorAny0",
+   "plan": [
+    "Gold:S227O132>S222O139"
+   ]
+  },
+  {
+   "id": "fer-s222",
+   "etage": 8,
+   "de": "Build_ConveyorAttachmentMerger_C_2145783511.Output1",
+   "entree": 36,
+   "sortie": 29,
+   "a": "Build_ConveyorLiftMk6_C_2145778942.ConveyorAny0",
+   "plan": [
+    "Iron:S182O163>S222O139"
+   ]
+  },
+  {
+   "id": "soufre-s284",
+   "etage": 3,
+   "de": "pile:pile-s284-soufre.json",
+   "entree": 2,
+   "sortie": 34,
+   "a": "Build_ConveyorLiftMk6_C_2145613561.ConveyorAny0",
+   "plan": [
+    "Sulfur:S284E35>S222O139"
+   ]
+  },
+  {
+   "id": "soufre-s220",
+   "etage": 7,
+   "entree": 32,
+   "sortie": 34,
+   "de": "Build_ConveyorLiftMk6_C_2145609019.ConveyorAny1",
+   "a": "Build_ConveyorLiftMk6_C_2145608454.ConveyorAny0",
+   "plan": [
+    "Sulfur:S220E91>S222O139"
+   ]
+  },
+  {
+   "id": "uranium",
+   "etage": 9,
+   "entree": 32,
+   "sortie": 34,
+   "de": "Build_ConveyorLiftMk6_C_2147403429.ConveyorAny1",
+   "a": "Build_ConveyorLiftMk6_C_2147402970.ConveyorAny0",
+   "plan": [
+    "Uranium:S92E38>S222O139"
+   ]
+  }
+ ]
+}
